@@ -9,6 +9,9 @@ import type {
   SyncStartResult,
   SyncStatus
 } from '@shared/types'
+import { formatSessionRange } from '../lib/format'
+
+let pendingMatch: { shortId: string; text: string } | null = null
 
 interface AppStore {
   players: Player[]
@@ -85,6 +88,7 @@ export const useAppStore = create<AppStore>((set, get) => ({
   },
 
   removePlayer: async (shortId) => {
+    if (pendingMatch?.shortId === shortId) pendingMatch = null
     const removed = await window.api.removePlayer(shortId)
     set({ warning: null })
     await get().refresh()
@@ -92,6 +96,7 @@ export const useAppStore = create<AppStore>((set, get) => ({
   },
 
   refreshSession: async (shortId) => {
+    pendingMatch = null
     const session = await window.api.refreshSession(shortId)
     await get().refresh()
     set({ lastEvent: '已开始新的本次会话' })
@@ -168,18 +173,25 @@ export const useAppStore = create<AppStore>((set, get) => ({
       }
       case 'session:update': {
         const session = event.payload
+        const pending = pendingMatch && pendingMatch.shortId === session.shortId ? pendingMatch : null
+        if (pending) pendingMatch = null
+        const range = formatSessionRange(session)
+        const text = pending ? (range ? `${pending.text} · ${range}` : pending.text) : null
         set((state) => ({
           dashboards: withDashboardUpdate(state.dashboards, session.shortId, (dashboard) => ({
             ...dashboard,
             session
-          }))
+          })),
+          ...(text === null ? {} : { lastEvent: text })
         }))
         return
       }
       case 'match:new': {
         const match = event.payload
         const label = match.result === 'win' ? '胜' : match.result === 'loss' ? '负' : '平'
-        set({ lastEvent: `新对局 ${label} · ${match.myChar ?? '?'}` })
+        const text = `新对局 ${label} · ${match.myChar ?? '?'}`
+        pendingMatch = { shortId: match.shortId, text }
+        set({ lastEvent: text })
       }
     }
   },

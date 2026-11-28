@@ -623,13 +623,7 @@ export class Repository {
     const rows = this.db
       .prepare('SELECT * FROM sessions WHERE short_id = ? ORDER BY started_at DESC LIMIT ?')
       .all(shortId, Math.max(1, limit)) as unknown as SessionRow[]
-    return rows.map((row) => ({
-      ...this.toSessionSummary(row),
-      startRating: row.start_rating,
-      endRating: row.end_rating,
-      startLp: row.start_lp,
-      endLp: row.end_lp
-    }))
+    return rows.map((row) => this.toSessionSummary(row))
   }
 
   getLatestSession(shortId: string): SessionSummary | null {
@@ -656,7 +650,9 @@ export class Repository {
       lpDelta:
         row.start_lp !== null && currentLp !== null
           ? currentLp.value - row.start_lp
-          : session.lpDelta
+          : session.lpDelta,
+      endRating: currentMr !== null ? currentMr.value : session.endRating,
+      endLp: currentLp !== null ? currentLp.value : session.endLp
     }
   }
 
@@ -758,7 +754,11 @@ export class Repository {
       wins: Number(stats?.wins ?? 0),
       losses: Number(stats?.losses ?? 0),
       ratingDelta: startMr !== null && latestMr !== null ? latestMr.value - startMr : null,
-      lpDelta: startLp !== null && latestLp !== null ? latestLp.value - startLp : null
+      lpDelta: startLp !== null && latestLp !== null ? latestLp.value - startLp : null,
+      startRating: startMr,
+      endRating: latestMr?.value ?? null,
+      startLp,
+      endLp: latestLp?.value ?? null
     }
   }
 
@@ -790,7 +790,11 @@ export class Repository {
       wins: Number(stats?.wins ?? 0),
       losses: Number(stats?.losses ?? 0),
       ratingDelta,
-      lpDelta
+      lpDelta,
+      startRating: row.start_rating,
+      endRating: row.end_rating,
+      startLp: row.start_lp,
+      endLp: row.end_lp
     }
   }
 

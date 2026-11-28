@@ -271,10 +271,96 @@ const main = async (): Promise<void> => {
       wins: 1,
       losses: 0,
       ratingDelta: 10,
-      lpDelta: 20
+      lpDelta: 20,
+      startRating: 1820,
+      endRating: 1830,
+      startLp: 13100,
+      endLp: 13120
     }
   })
   assert.equal(useAppStore.getState().lastEvent, '新对局 胜 · Ryu')
+
+  const rangeMatch = {
+    replayId: 'selftest-range',
+    shortId,
+    opponentId: null,
+    opponentName: null,
+    myChar: 'Ryu',
+    oppChar: 'Ken',
+    result: 'win' as const,
+    myMr: 1820,
+    oppMr: 1800,
+    myLp: 13100,
+    oppLp: 13000,
+    playedAt: start + 120_000,
+    season: null,
+    createdAt: start + 120_000
+  }
+
+  useAppStore.getState().applyEvent({ type: 'match:new', payload: rangeMatch })
+  useAppStore.getState().applyEvent({
+    type: 'session:update',
+    payload: {
+      shortId,
+      startedAt: start,
+      endedAt: start + 120_000,
+      character: 'Ryu',
+      matches: 2,
+      wins: 2,
+      losses: 0,
+      ratingDelta: 30,
+      lpDelta: 140,
+      startRating: 1820,
+      endRating: 1850,
+      startLp: 13100,
+      endLp: 13240
+    }
+  })
+  assert.equal(useAppStore.getState().lastEvent, '新对局 胜 · Ryu · MR 1,820 → 1,850')
+
+  useAppStore.getState().applyEvent({
+    type: 'match:new',
+    payload: { ...rangeMatch, replayId: 'selftest-range-lp' }
+  })
+  useAppStore.getState().applyEvent({
+    type: 'session:update',
+    payload: {
+      shortId,
+      startedAt: start,
+      endedAt: start + 180_000,
+      character: 'Ryu',
+      matches: 3,
+      wins: 3,
+      losses: 0,
+      ratingDelta: null,
+      lpDelta: 140,
+      startRating: null,
+      endRating: null,
+      startLp: 13100,
+      endLp: 13240
+    }
+  })
+  assert.equal(useAppStore.getState().lastEvent, '新对局 胜 · Ryu · LP 13,100 → 13,240')
+
+  useAppStore.getState().applyEvent({
+    type: 'session:update',
+    payload: {
+      shortId,
+      startedAt: start,
+      endedAt: start + 240_000,
+      character: 'Ryu',
+      matches: 3,
+      wins: 3,
+      losses: 0,
+      ratingDelta: null,
+      lpDelta: 140,
+      startRating: 1820,
+      endRating: 1850,
+      startLp: 13100,
+      endLp: 13240
+    }
+  })
+  assert.equal(useAppStore.getState().lastEvent, '新对局 胜 · Ryu · LP 13,100 → 13,240')
 
   const app = await electron.launch({
     args: ['.', `--user-data-dir=${userData}`],

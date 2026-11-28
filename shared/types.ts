@@ -51,14 +51,13 @@ export interface SessionSummary {
   losses: number
   ratingDelta: number | null
   lpDelta: number | null
-}
-
-export interface SessionHistoryEntry extends SessionSummary {
   startRating: number | null
   endRating: number | null
   startLp: number | null
   endLp: number | null
 }
+
+export type SessionHistoryEntry = SessionSummary
 
 export interface MatchupStat {
   character: string
