@@ -5,6 +5,7 @@ import type {
   OpponentLeagueInfo,
   OpponentSeasonSummary
 } from '@shared/types'
+import { BucklerLeagueTable } from './BucklerLeagueTable'
 import { LoadingBlock } from './Page'
 
 interface Props {
@@ -357,20 +358,7 @@ export function OpponentInfoCard({ shortId, opponentId, opponentName = null }: P
           {queryError && <p className="opponent-error">{queryError}</p>}
           {queryLoading && <LoadingBlock label="查询 Buckler 段位…" />}
           {!queryLoading && league && league.characters.length > 0 && (
-            <div className="stats-table opponent-league-table">
-              <div className="stats-table-head">
-                <span>角色</span>
-                <span>MR</span>
-                <span>LP</span>
-              </div>
-              {league.characters.map((character) => (
-                <div className="stats-table-row" key={character.character}>
-                  <span>{character.character}</span>
-                  <span>{number(character.mr)}</span>
-                  <span>{number(character.lp)}</span>
-                </div>
-              ))}
-            </div>
+            <BucklerLeagueTable characters={league.characters} />
           )}
           {!queryLoading && league && league.characters.length === 0 && (
             <p className="muted">该赛季没有可用的段位数据。</p>

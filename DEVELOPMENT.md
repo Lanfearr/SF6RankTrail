@@ -1,7 +1,7 @@
 # SF6RankTrail 开发文档
 
 > 实时显示《街头霸王6》LP/MR 分数变化趋势的桌面应用
-> 版本：v1.4.0（技术栈已锁定）
+> 版本：v1.5.0（技术栈已锁定）
 > 状态：开发文档
 
 ---
@@ -549,6 +549,7 @@ npm run spike:m0 -- --short-id <Buckler_ID> --channel chrome --dump
 | 2026-11-28 | 检查更新       | 版本升至 1.3.0；新增 GitHub Releases 更新检查，启动后自动检查并在主界面提示；设置页支持手动检查、查看更新说明、下载安装包并校验 SHA-256、启动安装向导；新增版本比较自测 `spike:updatetest` |
 | 2026-11-29 | 最近事件范围   | 版本升至 1.3.1；`SessionSummary` 增加会话起止 MR/LP，左下角“最近事件”在新对局时追加当前会话范围（优先 MR，无 MR 时用 LP），会话事件本身仍不覆盖最近事件 |
 | 2026-12-20 | 当前账号 Buckler / 随机角色修复 | 版本升至 1.4.0；概览页新增当前账号 Buckler 段位查询卡片（复用赛季/段位接口，支持赛季切换、历史最高、「跳转 Buckler」按钮）；解析器优先读取 `playing_character_name`，同步时回填已有 `Random` 对局及对应 battlelog 评分点角色，新增 `characters/random.png` 占位图标；补充解析与同步回填自测 |
+| 2026-12-20 | Buckler 结果排序 | 版本升至 1.5.0；当前账号与对手 Buckler 段位查询结果共用 `BucklerLeagueTable` 可排序表格，支持按角色、MR、LP 升降序排序（默认 MR 降序，空值置后，同值按角色名排序）；新增 `spike:bucklersorttest` 排序逻辑自测 |
 
 ---
 
