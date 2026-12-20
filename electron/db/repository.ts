@@ -265,6 +265,49 @@ export class Repository {
     return Number(info.changes) > 0
   }
 
+  repairMatchCharacters(shortId: string, match: Match): boolean {
+    const row = this.db
+      .prepare(
+        `SELECT my_char, opp_char, played_at FROM matches
+         WHERE short_id = ? AND replay_id = ?`
+      )
+      .get(shortId, match.replayId) as
+      | { my_char: string | null; opp_char: string | null; played_at: number }
+      | undefined
+    if (!row) return false
+
+    const isRandom = (value: string | null): boolean =>
+      (value ?? '').trim().toLowerCase() === 'random'
+    const actual = (value: string | null): string | null => {
+      const trimmed = value?.trim() ?? ''
+      if (!trimmed || trimmed.toLowerCase() === 'random') return null
+      return trimmed
+    }
+
+    const nextMy = isRandom(row.my_char) ? (actual(match.myChar) ?? row.my_char) : row.my_char
+    const nextOpp = isRandom(row.opp_char) ? (actual(match.oppChar) ?? row.opp_char) : row.opp_char
+    if (nextMy === row.my_char && nextOpp === row.opp_char) return false
+
+    const info = this.db
+      .prepare(
+        `UPDATE matches SET my_char = ?, opp_char = ?
+         WHERE short_id = ? AND replay_id = ?`
+      )
+      .run(nextMy, nextOpp, shortId, match.replayId) as unknown as RunResult
+    if (Number(info.changes) === 0) return false
+
+    if (nextMy !== row.my_char && nextMy) {
+      this.db
+        .prepare(
+          `UPDATE rating_points SET character = ?
+           WHERE short_id = ? AND source = 'battlelog' AND observed_at = ?
+             AND LOWER(TRIM(COALESCE(character, ''))) = 'random'`
+        )
+        .run(nextMy, shortId, row.played_at)
+    }
+    return true
+  }
+
   importPlayerData(input: {
     player: Player
     matches: Match[]
@@ -299,6 +342,7 @@ export class Repository {
           insertedMatches += 1
         } else {
           this.updateOpponentName(shortId, match.replayId, match.opponentName)
+          this.repairMatchCharacters(shortId, match)
           skippedMatches += 1
         }
       }

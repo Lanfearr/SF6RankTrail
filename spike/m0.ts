@@ -75,6 +75,11 @@ const selfTest = (): void => {
     throw new Error(`self-test failed: expected opponent LP 11950, got ${match.oppLp}`)
   if (match.opponentName !== '对手昵称')
     throw new Error(`self-test failed: expected opponent name, got ${match.opponentName}`)
+  if (match.myChar !== 'Ryu' || match.oppChar !== 'Ken') {
+    throw new Error(
+      `self-test failed: expected fallback characters Ryu/Ken, got ${match.myChar}/${match.oppChar}`
+    )
+  }
   const pageInfo = readBattleLogPageInfo({
     props: { pageProps: { pagination: { total_pages: 3, current_page: 1 } } }
   })
@@ -100,6 +105,35 @@ const selfTest = (): void => {
   )
   if (secondsMatch?.playedAt !== 1794067878000) {
     throw new Error(`self-test failed: expected uploaded_at seconds, got ${secondsMatch?.playedAt}`)
+  }
+  if (secondsMatch?.myChar !== 'Ryu' || secondsMatch?.oppChar !== 'Ken') {
+    throw new Error(
+      `self-test failed: expected playing_character_name fallback, got ${secondsMatch?.myChar}/${secondsMatch?.oppChar}`
+    )
+  }
+  const randomMatch = normalizeMatch(
+    {
+      replay_id: 'random-test',
+      uploaded_at: 1794067879,
+      player1_info: {
+        player: { short_id: 'SELF' },
+        character_name: 'Random',
+        playing_character_name: 'Manon',
+        round_results: [1, 2]
+      },
+      player2_info: {
+        player: { short_id: 'OTHER' },
+        character_name: 'Random',
+        playing_character_name: 'JP',
+        round_results: [0, 0]
+      }
+    },
+    'SELF'
+  )
+  if (randomMatch?.myChar !== 'Manon' || randomMatch?.oppChar !== 'JP') {
+    throw new Error(
+      `self-test failed: expected random-select actual characters Manon/JP, got ${randomMatch?.myChar}/${randomMatch?.oppChar}`
+    )
   }
   const playerName = readPlayerName(
     {

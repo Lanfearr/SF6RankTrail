@@ -8,7 +8,9 @@ const ALIASES: Record<string, string> = {
   honda: 'e-honda',
   'dee jay': 'dee-jay',
   'chun-li': 'chun-li',
-  jp: 'jp'
+  jp: 'jp',
+  'random select': 'random',
+  随机: 'random'
 }
 
 const COMPACT_ALIASES: Record<string, string> = {

@@ -297,6 +297,12 @@ interface SideInfo {
   roundResults: number[]
 }
 
+const readCharacterName = (info: Json): string | null => {
+  const playing = asString(pick(info, ['playing_character_name', 'playingCharacterName']))
+  if (playing) return playing
+  return asString(pick(info, ['character_name', 'characterName', 'character']))
+}
+
 const readSide = (raw: unknown): SideInfo | null => {
   if (!isObject(raw)) return null
   const info = isObject(raw.info) ? raw.info : raw
@@ -309,7 +315,7 @@ const readSide = (raw: unknown): SideInfo | null => {
     raw: info,
     shortId: asString(pick(player, ['short_id', 'shortId'])),
     name: asString(pick(player, ['fighter_id', 'fighterId', 'display_name', 'displayName'])),
-    character: asString(pick(info, ['character_name', 'characterName', 'character'])),
+    character: readCharacterName(info),
     masterRating: asNumber(pick(info, ['master_rating', 'masterRating'])),
     lp: asNumber(pick(info, ['league_point', 'leaguePoint', 'lp'])),
     roundResults: rounds

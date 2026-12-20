@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { Match, RatingKind, RatingPoint } from '@shared/types'
+import { AccountBucklerCard } from '../components/AccountBucklerCard'
 import { CharacterIcon } from '../components/CharacterIcon'
 import { EmptyState, LoadingBlock, PageHeader, StatCard } from '../components/Page'
 import { TrendChart } from '../components/TrendChart'
@@ -207,6 +208,7 @@ export function OverviewPage({ onSelectMatch }: Props) {
         />
       ) : (
         <>
+          <AccountBucklerCard shortId={shortId} />
           <div className="stat-grid">
             <StatCard
               label={`当前 MR${dashboard.latestMr?.character ? ` · ${dashboard.latestMr.character}` : ''}`}

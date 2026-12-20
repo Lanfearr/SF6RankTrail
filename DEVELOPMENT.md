@@ -1,7 +1,7 @@
 # SF6RankTrail 开发文档
 
 > 实时显示《街头霸王6》LP/MR 分数变化趋势的桌面应用
-> 版本：v1.3.1（技术栈已锁定）
+> 版本：v1.4.0（技术栈已锁定）
 > 状态：开发文档
 
 ---
@@ -274,7 +274,7 @@ CREATE TABLE IF NOT EXISTS settings (
 | --------- | ------------------------------------ |
 | replay_id | `replay_id`                          |
 | 我方 MR   | `player*_info.master_rating`         |
-| 角色      | `player*_info.character_name`        |
+| 角色      | `player*_info.playing_character_name`（回退 `character_name`；随机选人时为实际出战角色） |
 | 胜负      | `round_results` 中 `0` 计数 ≥ 2 判负 |
 | 时间戳    | 对局时间字段                         |
 | LP        | 页面提供则取，否则用 MR              |
@@ -303,7 +303,7 @@ CREATE TABLE IF NOT EXISTS settings (
 
 - 登录：`loginWithChrome()` 启动普通 Chrome（独立 profile + 动态调试端口），等待用户手动登录；通过 `__NEXT_DATA__` 的 `loginUser.flg`、退出文案与 `/profile/{id}/` 链接识别登录成功，随后通过 `connectOverCDP` 读取 Cookie、UA 与 UA-CH，保存 `session.json` 并关闭 Chrome。
 - 采集：`ElectronBucklerSource` 把 `session.json` 的 Cookie 导入 Electron session，使用 `session.fetch` 打开 `battlelog/rank`，解析 `__NEXT_DATA__`；全程无可见窗口。
-- 分页：首次同步按页抓取全部可查询场次（读取 `total_page`，遇到空页/重复页停止，上限 200 页），完成后记录 `lastFullScanAt:<shortId>` 与 `backfill:<shortId>`；后续轮询从第 1 页增量抓取，只有在整页都没有新增场次时才停止，并继续多扫描一页作为边界缓冲。启动时及运行中每 1 小时执行一次全量核对，补齐分页边界或延迟上传的遗漏；全量失败时回退增量同步，5 分钟后重试。手动重扫强制全量检查当前账号，返回 `fullScanError`、`oldestFetchedAt`、`newestFetchedAt`；诊断页用右下角浮动提示展示扫描中/成功/无新增/失败状态，最终结果 10 秒后自动关闭，也可手动关闭。Buckler 只公开最近约 100 场（10 页），超出窗口的历史无法重新抓取。批量回填只推送最新一条评分事件，避免 UI 抖动。对局时间取自 `uploaded_at`（Unix 秒）；昵称取自 `fighter_banner_info.personal_info.fighter_id`，仅在 `display_name` 为空时自动补全；对手名取自 battlelog 的 `player1_info.player.fighter_id` / `player2_info.player.fighter_id`，用于宿敌列表，并在同步时补全已有场次的名字；单个账号抓取失败只发 `sync:warning`，不阻塞其他账号。
+- 分页：首次同步按页抓取全部可查询场次（读取 `total_page`，遇到空页/重复页停止，上限 200 页），完成后记录 `lastFullScanAt:<shortId>` 与 `backfill:<shortId>`；后续轮询从第 1 页增量抓取，只有在整页都没有新增场次时才停止，并继续多扫描一页作为边界缓冲。启动时及运行中每 1 小时执行一次全量核对，补齐分页边界或延迟上传的遗漏；全量失败时回退增量同步，5 分钟后重试。手动重扫强制全量检查当前账号，返回 `fullScanError`、`oldestFetchedAt`、`newestFetchedAt`；诊断页用右下角浮动提示展示扫描中/成功/无新增/失败状态，最终结果 10 秒后自动关闭，也可手动关闭。Buckler 只公开最近约 100 场（10 页），超出窗口的历史无法重新抓取。批量回填只推送最新一条评分事件，避免 UI 抖动。对局时间取自 `uploaded_at`（Unix 秒）；角色取自 `playing_character_name`，缺失时回退 `character_name`，因此随机选人记录会保存实际出战角色；同步时对已有对局执行 `repairMatchCharacters`，用近期可抓取数据回填历史上的 `Random` 对局及其 battlelog 评分点角色，超出 Buckler 最近约 100 场窗口的旧记录保留 `Random` 并使用 `characters/random.png` 占位图标；昵称取自 `fighter_banner_info.personal_info.fighter_id`，仅在 `display_name` 为空时自动补全；对手名取自 battlelog 的 `player1_info.player.fighter_id` / `player2_info.player.fighter_id`，用于宿敌列表，并在同步时补全已有场次的名字；单个账号抓取失败只发 `sync:warning`，不阻塞其他账号。
 - 同步：`SyncService` 每 20s 拉取一次，按 `(short_id, replay_id)` 去重；新对局、评分和当前评分在同一事务内写入 `matches` 与 `rating_points`，提交后广播事件并重建 `sessions`。手动重扫只创建同步服务、不启动全账号轮询；停止同步时等待在途队列结束。
 - 当前分数：每轮同步比赛后额外抓取资料页，解析 `character_league_infos` 的 MR/LP，写入 `rating_points(source='snapshot')`；抓取失败只发一次 `当前分数获取失败` 告警，不阻塞对局同步。
 - 推送：新对局/评分/会话通过 `RealtimeHub` 广播；同步状态同时写入快照。
@@ -548,6 +548,7 @@ npm run spike:m0 -- --short-id <Buckler_ID> --channel chrome --dump
 | 2026-11-28 | 品牌/对手详情  | 版本升至 1.2.0；界面名称统一为 SF6 RankTrail；对手详情新增「跳转 Buckler」按钮；新增「格斗成就」区块，展示最近 100 场战斗趋势、累计次数与 V对手数据 |
 | 2026-11-28 | 检查更新       | 版本升至 1.3.0；新增 GitHub Releases 更新检查，启动后自动检查并在主界面提示；设置页支持手动检查、查看更新说明、下载安装包并校验 SHA-256、启动安装向导；新增版本比较自测 `spike:updatetest` |
 | 2026-11-29 | 最近事件范围   | 版本升至 1.3.1；`SessionSummary` 增加会话起止 MR/LP，左下角“最近事件”在新对局时追加当前会话范围（优先 MR，无 MR 时用 LP），会话事件本身仍不覆盖最近事件 |
+| 2026-12-20 | 当前账号 Buckler / 随机角色修复 | 版本升至 1.4.0；概览页新增当前账号 Buckler 段位查询卡片（复用赛季/段位接口，支持赛季切换、历史最高、「跳转 Buckler」按钮）；解析器优先读取 `playing_character_name`，同步时回填已有 `Random` 对局及对应 battlelog 评分点角色，新增 `characters/random.png` 占位图标；补充解析与同步回填自测 |
 
 ---
 

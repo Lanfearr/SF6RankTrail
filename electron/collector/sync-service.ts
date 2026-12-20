@@ -256,6 +256,7 @@ export class SyncService {
         scanned.set(match.replayId, match)
         if (this.repo.hasMatch(shortId, match.replayId)) {
           this.repo.updateOpponentName(shortId, match.replayId, match.opponentName)
+          this.repo.repairMatchCharacters(shortId, match)
           continue
         }
         found.set(match.replayId, match)
@@ -275,6 +276,7 @@ export class SyncService {
     for (const match of ordered) {
       if (!this.repo.insertMatch(match)) {
         this.repo.updateOpponentName(shortId, match.replayId, match.opponentName)
+        this.repo.repairMatchCharacters(shortId, match)
         continue
       }
       const mr = match.myMr !== null ? this.insertRating(shortId, match, 'MR', match.myMr) : null

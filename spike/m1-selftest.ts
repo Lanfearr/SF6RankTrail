@@ -379,6 +379,51 @@ const main = async (): Promise<void> => {
     'a failing account should warn once'
   )
 
+  repo.upsertPlayer({ shortId: 'RANDOMFIX', cfn: 'RandomFix' })
+  const randomPlayedAt = base + 24 * 60 * 60 * 1000
+  const randomLegacy: Match = {
+    ...makeMatch(600, 'win', 2300),
+    replayId: 'random-legacy',
+    shortId: 'RANDOMFIX',
+    myChar: 'Random',
+    oppChar: 'Random',
+    myMr: 2300,
+    playedAt: randomPlayedAt
+  }
+  repo.insertMatch(randomLegacy)
+  repo.insertRating({
+    shortId: 'RANDOMFIX',
+    character: 'Random',
+    kind: 'MR',
+    value: 2300,
+    source: 'battlelog',
+    estimated: false,
+    observedAt: randomPlayedAt
+  })
+  const randomFixed: Match = {
+    ...randomLegacy,
+    myChar: 'Manon',
+    oppChar: 'JP'
+  }
+  const randomService = new SyncService(
+    repo,
+    {
+      async fetchMatches() {
+        return [randomFixed]
+      }
+    },
+    () => undefined,
+    () => undefined
+  )
+  const randomResult = await randomService.sync('RANDOMFIX')
+  assert.equal(randomResult.inserted, 0)
+  const repaired = repo.listMatches({ shortId: 'RANDOMFIX' })[0]
+  assert.equal(repaired?.myChar, 'Manon', 'existing Random my_char should be repaired from battlelog')
+  assert.equal(repaired?.oppChar, 'JP', 'existing Random opp_char should be repaired from battlelog')
+  const repairedRatings = repo.listRatings({ shortId: 'RANDOMFIX', kind: 'MR' })
+  assert.equal(repairedRatings.length, 1)
+  assert.equal(repairedRatings[0]?.character, 'Manon')
+
   console.log('[m1-selftest] OK')
   console.log(
     '  scores  :',
