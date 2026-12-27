@@ -43,6 +43,7 @@ export function OverviewPage({ onSelectMatch }: Props) {
   const [range, setRange] = useState<TimeRange>('all')
   const [fromDate, setFromDate] = useState('')
   const [toDate, setToDate] = useState('')
+  const [clock, setClock] = useState(() => Date.now())
 
   const dashboard = useMemo(
     () => dashboards.find((entry) => entry.player.shortId === activeShortId) ?? null,
@@ -92,6 +93,15 @@ export function OverviewPage({ onSelectMatch }: Props) {
     setSeries({ MR: [], LP: [] })
   }, [shortId])
 
+  const relativeRange = range === '1d' || range === '3d' || range === '7d' || range === '30d'
+
+  useEffect(() => {
+    if (!relativeRange) return
+    setClock(Date.now())
+    const timer = window.setInterval(() => setClock(Date.now()), 60_000)
+    return () => window.clearInterval(timer)
+  }, [relativeRange, lastEvent])
+
   const rangeBounds = useMemo<{ from: number | null; to: number | null }>(() => {
     if (range === 'custom') {
       const from = fromDate ? new Date(`${fromDate}T00:00:00`).getTime() : null
@@ -101,9 +111,8 @@ export function OverviewPage({ onSelectMatch }: Props) {
     const days =
       range === '1d' ? 1 : range === '3d' ? 3 : range === '7d' ? 7 : range === '30d' ? 30 : null
     if (days === null) return { from: null, to: null }
-    const now = Date.now()
-    return { from: now - days * DAY_MS, to: now }
-  }, [range, fromDate, toDate])
+    return { from: clock - days * DAY_MS, to: clock }
+  }, [range, fromDate, toDate, clock])
 
   const filteredMatches = useMemo(
     () =>
@@ -185,6 +194,7 @@ export function OverviewPage({ onSelectMatch }: Props) {
 
   const changeRange = (value: TimeRange): void => {
     setRange(value)
+    setClock(Date.now())
     if (value !== 'custom') {
       setFromDate('')
       setToDate('')

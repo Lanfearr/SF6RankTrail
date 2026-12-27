@@ -1137,19 +1137,24 @@ export class Repository {
       .all(shortId) as unknown as MatchRow[]
 
     const groups = new Map<string, SeasonStat>()
+    const periodStarts = new Map<string, number>()
     for (const row of rows) {
       const date = new Date(row.played_at)
-      const key = row.season
+      const periodKey = row.season
         ? `season:${row.season}`
         : `month:${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`
+      const key = `${periodKey}\u0000${row.my_char ?? ''}`
+      if (!periodStarts.has(periodKey)) periodStarts.set(periodKey, row.played_at)
       let group = groups.get(key)
       if (!group) {
         group = {
           key,
+          periodKey,
           label: row.season
             ? `赛季 ${row.season}`
             : `${date.getFullYear()} 年 ${date.getMonth() + 1} 月`,
           season: row.season,
+          character: row.my_char,
           matches: 0,
           wins: 0,
           losses: 0,
@@ -1182,7 +1187,17 @@ export class Repository {
         ...group,
         winRate: group.matches > 0 ? group.wins / group.matches : 0
       }))
-      .sort((a, b) => b.firstPlayedAt - a.firstPlayedAt)
+      .sort((a, b) => {
+        const periodDiff =
+          (periodStarts.get(b.periodKey) ?? 0) - (periodStarts.get(a.periodKey) ?? 0)
+        if (periodDiff !== 0) return periodDiff
+        if (a.periodKey !== b.periodKey) return a.periodKey.localeCompare(b.periodKey)
+        if (a.matches !== b.matches) return b.matches - a.matches
+        if (a.character === b.character) return 0
+        if (a.character === null) return 1
+        if (b.character === null) return -1
+        return a.character.localeCompare(b.character)
+      })
   }
 
   getSetting(key: string): string | null {

@@ -44,6 +44,15 @@ export function MatchesPage({ shortId, onSelectMatch }: Props) {
   }, [shortId, kind, lastEvent])
 
   useEffect(() => {
+    setKind('MR')
+    setResult('all')
+    setCharacter('all')
+    setFromDate('')
+    setToDate('')
+    setPage(0)
+  }, [shortId])
+
+  useEffect(() => {
     setPage(0)
   }, [shortId, kind, result, character, fromDate, toDate])
 
@@ -187,7 +196,9 @@ export function MatchesPage({ shortId, onSelectMatch }: Props) {
                   <span className={delta === null ? 'muted' : delta > 0 ? 'delta up' : delta < 0 ? 'delta down' : 'delta'}>
                     {delta === null ? '—' : formatDelta(delta)}
                   </span>
-                  <span>{kind === 'MR' ? (match.oppMr?.toLocaleString() ?? '—') : '—'}</span>
+                  <span>
+                    {(kind === 'MR' ? match.oppMr : match.oppLp)?.toLocaleString() ?? '—'}
+                  </span>
                 </button>
               )
             })}

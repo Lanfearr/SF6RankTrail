@@ -301,8 +301,10 @@ export interface CharacterStat {
 
 export interface SeasonStat {
   key: string
+  periodKey: string
   label: string
   season: string | null
+  character: string | null
   matches: number
   wins: number
   losses: number

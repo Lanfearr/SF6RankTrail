@@ -1546,6 +1546,28 @@ button.chart-icon:focus-visible {
   gap: 10px;
 }
 
+.season-card-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.season-card-title .opp-icon {
+  flex: 0 0 auto;
+}
+
+.season-card-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.season-card-meta .muted {
+  font-size: 11px;
+}
+
 .season-winrate {
   display: flex;
   align-items: baseline;

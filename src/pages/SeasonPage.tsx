@@ -1,11 +1,17 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { SeasonStat } from '@shared/types'
+import { CharacterIcon } from '../components/CharacterIcon'
 import { EmptyState, LoadingBlock, PageHeader, StatCard } from '../components/Page'
 
 interface Props {
   shortId: string | null
   lastEvent: string
 }
+
+const formatRange = (start: number | null, end: number | null): string =>
+  start === null && end === null
+    ? '—'
+    : `${start?.toLocaleString() ?? '—'} → ${end?.toLocaleString() ?? '—'}`
 
 export function SeasonPage({ shortId, lastEvent }: Props) {
   const [rows, setRows] = useState<SeasonStat[]>([])
@@ -32,14 +38,28 @@ export function SeasonPage({ shortId, lastEvent }: Props) {
   }, [shortId, lastEvent])
 
   const summary = useMemo(() => {
-    const latest = rows[0] ?? null
+    const latestPeriodKey = rows[0]?.periodKey ?? null
+    const currentRows =
+      latestPeriodKey === null ? [] : rows.filter((row) => row.periodKey === latestPeriodKey)
+    const currentMatches = currentRows.reduce((sum, row) => sum + row.matches, 0)
+    const currentWins = currentRows.reduce((sum, row) => sum + row.wins, 0)
+    const currentLosses = currentRows.reduce((sum, row) => sum + row.losses, 0)
     const totalMatches = rows.reduce((sum, row) => sum + row.matches, 0)
-    return { latest, totalMatches }
+    return {
+      latestLabel: rows[0]?.label ?? null,
+      currentCharacters: currentRows.length,
+      currentMatches,
+      currentWins,
+      currentLosses,
+      currentWinRate: currentMatches > 0 ? currentWins / currentMatches : 0,
+      totalMatches,
+      periodCount: new Set(rows.map((row) => row.periodKey)).size
+    }
   }, [rows])
 
   return (
     <div className="page">
-      <PageHeader title="赛季报告" subtitle="按赛季或月份汇总对局表现" />
+      <PageHeader title="赛季报告" subtitle="按赛季或月份与角色拆分汇总对局表现" />
       {!shortId ? (
         <EmptyState title="尚未选择账号" detail="请先登录或在设置中添加账号。" />
       ) : loading ? (
@@ -51,23 +71,47 @@ export function SeasonPage({ shortId, lastEvent }: Props) {
           <div className="stat-grid three">
             <StatCard
               label="当前周期"
-              value={summary.latest?.label ?? '—'}
-              detail={summary.latest ? `${summary.latest.matches} 场` : '—'}
+              value={summary.latestLabel ?? '—'}
+              detail={
+                summary.latestLabel
+                  ? `${summary.currentCharacters} 个角色 · ${summary.currentMatches} 场`
+                  : '—'
+              }
             />
             <StatCard
               label="当前周期胜率"
-              value={summary.latest ? `${Math.round(summary.latest.winRate * 100)}%` : '—'}
-              detail={summary.latest ? `${summary.latest.wins}W ${summary.latest.losses}L` : '—'}
-              tone={summary.latest ? (summary.latest.winRate >= 0.5 ? 'up' : 'down') : undefined}
+              value={summary.latestLabel ? `${Math.round(summary.currentWinRate * 100)}%` : '—'}
+              detail={
+                summary.latestLabel
+                  ? `${summary.currentWins}W ${summary.currentLosses}L`
+                  : '—'
+              }
+              tone={
+                summary.latestLabel
+                  ? summary.currentWinRate >= 0.5
+                    ? 'up'
+                    : 'down'
+                  : undefined
+              }
             />
-            <StatCard label="累计对局" value={summary.totalMatches} detail={`${rows.length} 个周期`} />
+            <StatCard
+              label="累计对局"
+              value={summary.totalMatches}
+              detail={`${summary.periodCount} 个周期 · ${rows.length} 张角色卡`}
+            />
           </div>
 
           <div className="season-grid">
             {rows.map((row) => (
               <section className="card season-card" key={row.key}>
                 <div className="card-header">
-                  <h2>{row.label}</h2>
+                  <div className="season-card-title">
+                    <CharacterIcon name={row.character} result="draw" />
+                    <div className="season-card-meta">
+                      <h2>{row.character ?? '未知角色'}</h2>
+                      <span className="muted">{row.label}</span>
+                    </div>
+                  </div>
                   <span className="badge">{row.matches} 场</span>
                 </div>
                 <div className="season-winrate">
@@ -89,15 +133,11 @@ export function SeasonPage({ shortId, lastEvent }: Props) {
                   </div>
                   <div>
                     <span>MR 范围</span>
-                    <strong>
-                      {row.startMr?.toLocaleString() ?? '—'} → {row.endMr?.toLocaleString() ?? '—'}
-                    </strong>
+                    <strong>{formatRange(row.startMr, row.endMr)}</strong>
                   </div>
                   <div>
                     <span>LP 范围</span>
-                    <strong>
-                      {row.startLp?.toLocaleString() ?? '—'} → {row.endLp?.toLocaleString() ?? '—'}
-                    </strong>
+                    <strong>{formatRange(row.startLp, row.endLp)}</strong>
                   </div>
                 </div>
               </section>

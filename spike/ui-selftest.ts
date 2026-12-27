@@ -481,6 +481,44 @@ const main = async (): Promise<void> => {
     await window.waitForSelector('.match-table-row', { timeout: 5_000 })
     assert.equal(await window.locator('.match-table-row').count(), 5)
     assert.equal(await window.locator('.match-table-row .result').first().textContent(), '胜')
+    await window.locator('.filter-bar .pills .pill', { hasText: 'LP' }).click()
+    await window.waitForFunction(
+      () => document.querySelector('.filter-bar .pill.active')?.textContent === 'LP'
+    )
+    await window.waitForSelector('.match-table-row', { timeout: 5_000 })
+    assert.ok((await window.locator('.match-table-row').first().textContent())?.includes('11,950'))
+
+    const resultFilter = window.locator('.filter-bar select').nth(0)
+    const characterFilter = window.locator('.filter-bar select').nth(1)
+    await resultFilter.selectOption('win')
+    await characterFilter.selectOption('Ryu')
+    await window.waitForFunction(
+      () => document.querySelectorAll('.match-table-row').length === 1
+    )
+
+    await window.locator('.account-select select').selectOption(bulkId)
+    await window.waitForFunction(
+      () => document.querySelector('.filter-bar .pill.active')?.textContent === 'MR'
+    )
+    await window.waitForFunction(() => {
+      const selects = document.querySelectorAll('.filter-bar select')
+      return (
+        (selects[0] as HTMLSelectElement | undefined)?.value === 'all' &&
+        (selects[1] as HTMLSelectElement | undefined)?.value === 'all'
+      )
+    })
+    await window.waitForFunction(
+      () => document.querySelectorAll('.match-table-row').length === 20
+    )
+
+    await window.locator('.account-select select').selectOption(shortId)
+    await window.waitForFunction(
+      () => document.querySelectorAll('.match-table-row').length === 5
+    )
+    assert.equal(
+      await window.locator('.filter-bar .pill.active').textContent(),
+      'MR'
+    )
 
     await window.locator('.match-table-row').first().click()
     await window.waitForSelector('.detail-grid', { timeout: 5_000 })
@@ -493,7 +531,18 @@ const main = async (): Promise<void> => {
 
     await window.click('.nav-item:has-text("赛季报告")')
     await window.waitForSelector('.season-card', { timeout: 5_000 })
-    assert.equal(await window.locator('.season-card').count(), 1)
+    assert.equal(await window.locator('.season-card').count(), 3)
+    const cammySeason = window.locator('.season-card', { hasText: 'Cammy' })
+    assert.equal(await cammySeason.locator('h2').textContent(), 'Cammy')
+    assert.ok((await cammySeason.textContent())?.includes('100%'))
+    assert.ok((await cammySeason.textContent())?.includes('2W 0L'))
+    assert.ok((await cammySeason.textContent())?.includes('1,815 → 1,830'))
+    assert.ok((await cammySeason.textContent())?.includes('12,075 → 12,125'))
+    const ryuSeason = window.locator('.season-card', { hasText: 'Ryu' })
+    assert.ok((await ryuSeason.textContent())?.includes('50%'))
+    assert.ok((await ryuSeason.textContent())?.includes('1W 1L'))
+    assert.ok((await ryuSeason.textContent())?.includes('1,800 → 1,810'))
+    assert.ok((await ryuSeason.textContent())?.includes('12,000 → 12,025'))
 
     await window.click('.nav-item:has-text("数据导出 / 备份")')
     await window.waitForSelector('.export-card', { timeout: 5_000 })
@@ -686,7 +735,9 @@ const main = async (): Promise<void> => {
       undefined,
       { timeout: 8_000 }
     )
-    const overviewChartBox = await window.locator('.overview-chart-panel .chart').boundingBox()
+    const overviewChart = window.locator('.overview-chart-panel .chart')
+    await overviewChart.scrollIntoViewIfNeeded()
+    const overviewChartBox = await overviewChart.boundingBox()
     if (!overviewChartBox) throw new Error('overview chart box missing')
     await window.mouse.move(
       overviewChartBox.x + overviewChartBox.width * 0.55,
