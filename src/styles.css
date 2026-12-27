@@ -1026,6 +1026,33 @@ button.chart-icon:focus-visible {
   gap: 8px;
 }
 
+.overview-winrate {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 12px;
+  padding: 10px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.overview-winrate-label {
+  color: #9ca3af;
+  font-size: 12px;
+}
+
+.overview-winrate-value {
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1.1;
+}
+
+.overview-winrate-detail {
+  color: #9ca3af;
+  font-size: 12px;
+}
+
 .overview-chart-panel {
   display: flex;
   height: 320px;

@@ -153,6 +153,35 @@ export function OverviewPage({ onSelectMatch }: Props) {
   )
   const ratingDeltas = useMemo(() => buildRatingDeltas(series[kind]), [series, kind])
   const invalidRange = range === 'custom' && Boolean(fromDate && toDate && fromDate > toDate)
+  const rangeSummary = useMemo(() => {
+    const rows =
+      effectiveCharacter === 'all'
+        ? filteredMatches
+        : filteredMatches.filter((match) => match.myChar === effectiveCharacter)
+    let wins = 0
+    let losses = 0
+    let draws = 0
+    for (const match of rows) {
+      if (match.result === 'win') wins += 1
+      else if (match.result === 'loss') losses += 1
+      else draws += 1
+    }
+    return {
+      matches: rows.length,
+      wins,
+      losses,
+      draws,
+      winRate: rows.length > 0 ? Math.round((wins / rows.length) * 100) : null
+    }
+  }, [filteredMatches, effectiveCharacter])
+  const selectedWinRate = loading || chartError || invalidRange ? null : rangeSummary.winRate
+  const selectedDetail = loading
+    ? '加载中…'
+    : chartError
+      ? '对局数据加载失败'
+      : invalidRange
+        ? '日期范围无效'
+        : `${effectiveCharacter !== 'all' ? `${effectiveCharacter} · ` : ''}${rangeSummary.matches} 场 · ${rangeSummary.wins} 胜 ${rangeSummary.losses} 负${rangeSummary.draws > 0 ? ` ${rangeSummary.draws} 平` : ''}`
 
   const changeRange = (value: TimeRange): void => {
     setRange(value)
@@ -319,6 +348,13 @@ export function OverviewPage({ onSelectMatch }: Props) {
                   }}
                 />
               </label>
+            </div>
+            <div className="overview-winrate" aria-live="polite">
+              <span className="overview-winrate-label">所选范围胜率</span>
+              <strong className="overview-winrate-value">
+                {selectedWinRate !== null ? `${selectedWinRate}%` : '—'}
+              </strong>
+              <span className="overview-winrate-detail">{selectedDetail}</span>
             </div>
             {loading && chartPoints.length === 0 ? (
               <LoadingBlock />
