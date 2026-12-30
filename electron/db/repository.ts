@@ -272,8 +272,7 @@ export class Repository {
          WHERE short_id = ? AND replay_id = ?`
       )
       .get(shortId, match.replayId) as
-      | { my_char: string | null; opp_char: string | null; played_at: number }
-      | undefined
+      { my_char: string | null; opp_char: string | null; played_at: number } | undefined
     if (!row) return false
 
     const isRandom = (value: string | null): boolean =>
@@ -462,11 +461,7 @@ export class Repository {
     return rows.map(toRating)
   }
 
-  recordCurrentRatings(
-    shortId: string,
-    ratings: CurrentRating[],
-    at = Date.now()
-  ): RatingPoint[] {
+  recordCurrentRatings(shortId: string, ratings: CurrentRating[], at = Date.now()): RatingPoint[] {
     const preferredCharacter = this.getLatestMatchCharacter(shortId)
     const entries: Array<{ character: string; kind: RatingPoint['kind']; value: number }> = []
 
@@ -592,16 +587,22 @@ export class Repository {
       }
 
       for (const row of rows) {
-        if (!current || row.played_at - current.end > idleMs) {
+        const character = row.my_char?.trim() ? row.my_char : null
+        const characterChanged =
+          current !== null &&
+          character !== null &&
+          current.lastCharacter !== null &&
+          character !== current.lastCharacter
+        if (!current || row.played_at - current.end > idleMs || characterChanged) {
           flush()
           current = {
             start: row.played_at,
             end: row.played_at,
-            lastCharacter: row.my_char
+            lastCharacter: character
           }
         } else {
           current.end = row.played_at
-          if (row.my_char !== null) current.lastCharacter = row.my_char
+          if (character !== null) current.lastCharacter = character
         }
       }
 
@@ -728,9 +729,8 @@ export class Repository {
   }
 
   getManualSession(shortId: string): SessionSummary | null {
-    const mark = this.db
-      .prepare('SELECT * FROM session_marks WHERE short_id = ?')
-      .get(shortId) as SessionMarkRow | undefined
+    const mark = this.db.prepare('SELECT * FROM session_marks WHERE short_id = ?').get(shortId) as
+      SessionMarkRow | undefined
     if (!mark) return null
 
     const latest = this.db
@@ -742,6 +742,31 @@ export class Repository {
       return null
     }
 
+    const matchRows = this.db
+      .prepare(
+        `SELECT played_at, my_char FROM matches
+         WHERE short_id = ? AND played_at >= ?
+         ORDER BY played_at ASC, replay_id ASC`
+      )
+      .all(shortId, mark.started_at) as unknown as Array<{
+      played_at: number
+      my_char: string | null
+    }>
+
+    let segmentStart = mark.started_at
+    let segmentCharacter: string | null = null
+    let segmentReset = false
+    for (const row of matchRows) {
+      const character = row.my_char?.trim() ? row.my_char : null
+      if (character !== null && segmentCharacter !== null && character !== segmentCharacter) {
+        segmentStart = row.played_at
+        segmentCharacter = character
+        segmentReset = true
+      } else if (character !== null) {
+        segmentCharacter = character
+      }
+    }
+
     const stats = this.db
       .prepare(
         `SELECT
@@ -751,47 +776,26 @@ export class Repository {
          FROM matches
          WHERE short_id = ? AND played_at >= ?`
       )
-      .get(shortId, mark.started_at) as SessionStatsRow | undefined
+      .get(shortId, segmentStart) as SessionStatsRow | undefined
 
-    const lastMatch = this.db
-      .prepare(
-        `SELECT my_char FROM matches
-         WHERE short_id = ? AND played_at >= ?
-         ORDER BY played_at DESC
-         LIMIT 1`
-      )
-      .get(shortId, mark.started_at) as { my_char: string | null } | undefined
-    const character = lastMatch?.my_char ?? mark.character ?? null
+    const character = segmentCharacter ?? mark.character ?? null
     const latestMr = character
       ? this.getLatestRating(shortId, 'MR', character)
       : this.getLatestRating(shortId, 'MR')
     const latestLp = character
       ? this.getLatestRating(shortId, 'LP', character)
       : this.getLatestRating(shortId, 'LP')
-    const startMr =
-      character !== null && mark.character !== character
-        ? this.getFirstMatchRating(
-            shortId,
-            character,
-            mark.started_at,
-            Number.MAX_SAFE_INTEGER,
-            'MR'
-          )
-        : mark.start_mr
-    const startLp =
-      character !== null && mark.character !== character
-        ? this.getFirstMatchRating(
-            shortId,
-            character,
-            mark.started_at,
-            Number.MAX_SAFE_INTEGER,
-            'LP'
-          )
-        : mark.start_lp
+    const useMatchStart = character !== null && (segmentReset || mark.character !== character)
+    const startMr = useMatchStart
+      ? this.getFirstMatchRating(shortId, character, segmentStart, Number.MAX_SAFE_INTEGER, 'MR')
+      : mark.start_mr
+    const startLp = useMatchStart
+      ? this.getFirstMatchRating(shortId, character, segmentStart, Number.MAX_SAFE_INTEGER, 'LP')
+      : mark.start_lp
 
     return {
       shortId,
-      startedAt: mark.started_at,
+      startedAt: segmentStart,
       endedAt: null,
       character,
       matches: Number(stats?.matches ?? 0),
@@ -1111,9 +1115,7 @@ export class Repository {
 
     const seasonList = [...seasons.values()].sort((a, b) => b.lastPlayedAt - a.lastPlayedAt)
     for (const season of seasonList) {
-      season.characters.sort(
-        (a, b) => b.matches - a.matches || b.lastPlayedAt - a.lastPlayedAt
-      )
+      season.characters.sort((a, b) => b.matches - a.matches || b.lastPlayedAt - a.lastPlayedAt)
     }
 
     return {

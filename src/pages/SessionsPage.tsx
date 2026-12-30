@@ -1,6 +1,8 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, type CSSProperties } from 'react'
 import type { SessionHistoryEntry } from '@shared/types'
+import { CharacterIcon } from '../components/CharacterIcon'
 import { EmptyState, LoadingBlock, PageHeader, StatCard } from '../components/Page'
+import { characterColor } from '../lib/characterColors'
 import { useAppStore } from '../store/useAppStore'
 
 interface Props {
@@ -90,7 +92,7 @@ export function SessionsPage({ shortId, lastEvent }: Props) {
     <div className="page">
       <PageHeader
         title="会话历史"
-        subtitle={`超过 ${idleHours || '3'} 小时没有新对局时自动重置；历史会话按同一间隔切分`}
+        subtitle={`超过 ${idleHours || '3'} 小时没有新对局或更换角色时自动重置；历史会话按相同规则切分`}
         actions={
           <>
             <label className="date-field">
@@ -131,7 +133,9 @@ export function SessionsPage({ shortId, lastEvent }: Props) {
             <StatCard
               label="累计对局"
               value={summary.matches}
-              detail={rows[0] ? `最近一次 ${new Date(rows[0].startedAt).toLocaleDateString()}` : '—'}
+              detail={
+                rows[0] ? `最近一次 ${new Date(rows[0].startedAt).toLocaleDateString()}` : '—'
+              }
             />
             <StatCard
               label="最佳会话净上分"
@@ -139,7 +143,7 @@ export function SessionsPage({ shortId, lastEvent }: Props) {
               tone={tone(summary.best?.ratingDelta ?? null)}
               detail={
                 summary.best
-                  ? `${summary.best.matches} 场 · ${new Date(summary.best.startedAt).toLocaleDateString()}`
+                  ? `${summary.best.character ?? '未知角色'} · ${summary.best.matches} 场 · ${new Date(summary.best.startedAt).toLocaleDateString()}`
                   : '—'
               }
             />
@@ -148,6 +152,7 @@ export function SessionsPage({ shortId, lastEvent }: Props) {
           <div className="stats-table session-table">
             <div className="stats-table-head">
               <span>开始时间</span>
+              <span>角色</span>
               <span>时长</span>
               <span>对局</span>
               <span>胜负</span>
@@ -157,8 +162,16 @@ export function SessionsPage({ shortId, lastEvent }: Props) {
               <span>LP 范围</span>
             </div>
             {rows.map((row) => (
-              <div className="stats-table-row" key={`${row.startedAt}-${row.endedAt ?? 'open'}`}>
+              <div
+                className="stats-table-row session-row"
+                key={`${row.startedAt}-${row.endedAt ?? 'open'}`}
+                style={{ '--char-color': characterColor(row.character) } as CSSProperties}
+              >
                 <span className="muted">{new Date(row.startedAt).toLocaleString()}</span>
+                <span className="char-cell session-char">
+                  <CharacterIcon name={row.character} result="draw" />
+                  <span className="session-char-badge">{row.character ?? '未知角色'}</span>
+                </span>
                 <span>{formatDuration(row)}</span>
                 <span>{row.matches}</span>
                 <span>
@@ -167,7 +180,8 @@ export function SessionsPage({ shortId, lastEvent }: Props) {
                 <span className={tone(row.ratingDelta) ?? 'muted'}>{signed(row.ratingDelta)}</span>
                 <span className={tone(row.lpDelta) ?? 'muted'}>{signed(row.lpDelta)}</span>
                 <span className="muted">
-                  {row.startRating?.toLocaleString() ?? '—'} → {row.endRating?.toLocaleString() ?? '—'}
+                  {row.startRating?.toLocaleString() ?? '—'} →{' '}
+                  {row.endRating?.toLocaleString() ?? '—'}
                 </span>
                 <span className="muted">
                   {row.startLp?.toLocaleString() ?? '—'} → {row.endLp?.toLocaleString() ?? '—'}

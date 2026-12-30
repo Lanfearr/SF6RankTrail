@@ -280,5 +280,93 @@ assert.equal(repo.getManualSession('IDLE'), null)
 assert.equal(repo.getActiveSession('IDLE')?.startedAt, idleAt)
 assert.equal(repo.deletePlayer('IDLE'), true)
 
+repo.upsertPlayer({ shortId: 'CHARS', cfn: 'Chars' })
+const charBase = Date.now() - 60 * 60 * 1000
+const insertCharMatch = (replayId: string, myChar: string, offsetMs: number): void => {
+  repo.insertMatch({
+    ...match,
+    replayId,
+    shortId: 'CHARS',
+    myChar,
+    playedAt: charBase + offsetMs,
+    createdAt: charBase + offsetMs
+  })
+}
+insertCharMatch('char-1', 'Ryu', 0)
+insertCharMatch('char-2', 'Ryu', 60_000)
+insertCharMatch('char-3', 'Ken', 120_000)
+insertCharMatch('char-4', 'Ryu', 180_000)
+repo.rebuildSessions('CHARS')
+const charHistory = repo.listSessionHistory('CHARS')
+assert.equal(charHistory.length, 3, 'character switches must split sessions')
+assert.deepEqual(
+  charHistory.map((row) => row.character),
+  ['Ryu', 'Ken', 'Ryu']
+)
+assert.deepEqual(
+  charHistory.map((row) => row.matches),
+  [1, 1, 2]
+)
+
+repo.upsertPlayer({ shortId: 'MANUALCHAR', cfn: 'ManualChar' })
+const manualBase = Date.now() - 60_000
+const insertManualMatch = (
+  replayId: string,
+  myChar: string,
+  offsetMs: number,
+  myMr: number,
+  result: 'win' | 'loss'
+): void => {
+  repo.insertMatch({
+    ...match,
+    replayId,
+    shortId: 'MANUALCHAR',
+    myChar,
+    myMr,
+    result,
+    playedAt: manualBase + offsetMs,
+    createdAt: manualBase + offsetMs
+  })
+  repo.insertRating({
+    shortId: 'MANUALCHAR',
+    character: myChar,
+    kind: 'MR',
+    value: myMr,
+    source: 'battlelog',
+    estimated: false,
+    observedAt: manualBase + offsetMs
+  })
+}
+insertManualMatch('manual-1', 'Ryu', 0, 1800, 'win')
+repo.startSession('MANUALCHAR', manualBase + 1000)
+insertManualMatch('manual-2', 'Ryu', 2000, 1810, 'win')
+let manualChar = repo.getManualSession('MANUALCHAR')
+assert.equal(manualChar?.character, 'Ryu')
+assert.equal(manualChar?.matches, 1)
+assert.equal(manualChar?.ratingDelta, 10)
+
+insertManualMatch('manual-3', 'Ken', 4000, 1700, 'win')
+manualChar = repo.getManualSession('MANUALCHAR')
+assert.equal(manualChar?.character, 'Ken', 'manual session must reset on character change')
+assert.equal(manualChar?.startedAt, manualBase + 4000)
+assert.equal(manualChar?.matches, 1)
+assert.equal(manualChar?.ratingDelta, 0)
+
+insertManualMatch('manual-4', 'Ken', 6000, 1690, 'loss')
+manualChar = repo.getManualSession('MANUALCHAR')
+assert.equal(manualChar?.startedAt, manualBase + 4000)
+assert.equal(manualChar?.matches, 2)
+assert.equal(manualChar?.wins, 1)
+assert.equal(manualChar?.losses, 1)
+assert.equal(manualChar?.ratingDelta, -10)
+
+insertManualMatch('manual-5', 'Ryu', 8000, 1820, 'win')
+manualChar = repo.getManualSession('MANUALCHAR')
+assert.equal(manualChar?.character, 'Ryu')
+assert.equal(manualChar?.startedAt, manualBase + 8000)
+assert.equal(manualChar?.matches, 1)
+assert.equal(manualChar?.startRating, 1820)
+assert.equal(manualChar?.ratingDelta, 0)
+
 db.close()
 console.log('[db-selftest] OK')

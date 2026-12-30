@@ -140,11 +140,13 @@ try {
   assert.equal(repo.listMatches({ shortId: 'A' }).length, 2)
   repo.rebuildAllSessions()
   const history = repo.listSessionHistory('A')
-  assert.equal(history.length, 1)
-  assert.equal(history[0]?.character, 'Ken', 'session character must be the last match character')
+  assert.equal(history.length, 2, 'switching character must split sessions')
+  assert.equal(history[0]?.character, 'Ken')
   assert.equal(history[0]?.startRating, 1810)
   assert.equal(history[0]?.endRating, 1830)
   assert.equal(history[0]?.ratingDelta, 20)
+  assert.equal(history[1]?.character, 'Ryu')
+  assert.equal(history[1]?.startRating, 1800)
 
   const secondAccountMatch: Match = {
     replayId: 'shared',

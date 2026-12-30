@@ -513,7 +513,9 @@ button.chart-icon:hover {
 
 button.chart-icon:focus-visible {
   outline: none;
-  box-shadow: 0 0 0 2px #1c1c24, 0 0 0 4px #f59e0b;
+  box-shadow:
+    0 0 0 2px #1c1c24,
+    0 0 0 4px #f59e0b;
 }
 
 .chart-delta {
@@ -1934,7 +1936,42 @@ button.chart-icon:focus-visible {
 
 .session-table .stats-table-head,
 .session-table .stats-table-row {
-  grid-template-columns: 1.25fr 0.65fr 0.45fr 0.6fr 0.65fr 0.65fr 1fr 1fr;
+  grid-template-columns: 1.1fr 0.95fr 0.55fr 0.4fr 0.5fr 0.55fr 0.55fr 0.9fr 0.9fr;
+}
+
+.session-table .session-row {
+  box-shadow: inset 3px 0 0 var(--char-color, transparent);
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--char-color, transparent) 9%, transparent),
+    transparent 35%
+  );
+}
+
+.session-char {
+  min-width: 0;
+}
+
+.session-table .session-char .opp-icon {
+  width: 26px;
+  height: 26px;
+  flex: 0 0 auto;
+}
+
+.session-char-badge {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  padding: 2px 8px;
+  border: 1px solid color-mix(in srgb, var(--char-color, #9ca3af) 45%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--char-color, #9ca3af) 14%, transparent);
+  color: var(--char-color, #d1d5db);
+  font-size: 11px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .compact-table {

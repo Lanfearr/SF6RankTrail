@@ -9,13 +9,11 @@ export interface OpenDatabaseResult {
   migrated: boolean
 }
 
-export const SCHEMA_VERSION = 1
+export const SCHEMA_VERSION = 2
 
 const tableExists = (db: Db, table: string): boolean =>
   Boolean(
-    db
-      .prepare("SELECT 1 AS ok FROM sqlite_master WHERE type = 'table' AND name = ?")
-      .get(table)
+    db.prepare("SELECT 1 AS ok FROM sqlite_master WHERE type = 'table' AND name = ?").get(table)
   )
 
 const columnNames = (db: Db, table: string): string[] => {
@@ -64,8 +62,7 @@ const migrateMatchesPrimaryKey = (db: Db): void => {
   }
 
   const foreignKeys = db.prepare('PRAGMA foreign_keys').get() as
-    | { foreign_keys?: number }
-    | undefined
+    { foreign_keys?: number } | undefined
   db.exec('PRAGMA foreign_keys = OFF;')
   db.exec('BEGIN IMMEDIATE;')
   try {
@@ -154,7 +151,8 @@ export function openDatabase(file: string, schema: string): OpenDatabaseResult {
     const needsCharacterColumns =
       (hadSessions && !columnNames(db, 'sessions').includes('character')) ||
       (hadSessionMarks && !columnNames(db, 'session_marks').includes('character'))
-    const needsWork = needsMatchesRebuild || needsCharacterColumns
+    const needsSessionResplit = (hadMatches || hadSessions) && version < SCHEMA_VERSION
+    const needsWork = needsMatchesRebuild || needsCharacterColumns || needsSessionResplit
 
     if (needsWork) backupBeforeMigration(db, file)
 
