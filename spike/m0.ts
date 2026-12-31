@@ -13,6 +13,7 @@ import {
   findBattleLogArrays,
   normalizeMatch,
   parseBattleLog,
+  parseBattleLogPage,
   parseCurrentRatings,
   readBattleLogPageInfo,
   readPlayerName
@@ -180,6 +181,24 @@ const selfTest = (): void => {
   }
   if (currentRatings[1]?.mr !== 1850) {
     throw new Error(`self-test failed: expected Ryu MR 1850, got ${currentRatings[1]?.mr}`)
+  }
+  const emptyPage = parseBattleLogPage(
+    { props: { pageProps: { replay_list: [] } } },
+    'SELF'
+  )
+  if (!emptyPage.legitimateEmpty || emptyPage.matches.length !== 0) {
+    throw new Error('self-test failed: explicit empty replay_list should be a legitimate empty page')
+  }
+  const brokenPage = parseBattleLogPage(
+    { props: { pageProps: { replay_list: [{ replay_id: 'broken' }] } } },
+    'SELF'
+  )
+  if (brokenPage.legitimateEmpty) {
+    throw new Error('self-test failed: non-empty replay_list with unparsable items is not empty')
+  }
+  const missingReplayList = parseBattleLogPage({ props: { pageProps: {} } }, 'SELF')
+  if (missingReplayList.legitimateEmpty) {
+    throw new Error('self-test failed: missing replay_list is not a legitimate empty page')
   }
   console.log('[self-test] parser OK:', JSON.stringify(match))
 }

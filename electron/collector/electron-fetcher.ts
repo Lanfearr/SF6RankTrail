@@ -9,9 +9,9 @@ import {
   type SavedCookie,
   type SavedSessionState
 } from './auth'
-import type { MatchSource } from './fetcher'
+import type { MatchFetchResult, MatchSource } from './fetcher'
 import {
-  parseBattleLog,
+  parseBattleLogPage,
   parseCurrentRatings,
   parseOpponentLeagueInfo,
   parsePlayerSeasonInfo,
@@ -229,12 +229,19 @@ export class ElectronBucklerSource implements MatchSource {
   private async fetchPage(
     shortId: string,
     page: number
-  ): Promise<{ matches: Match[]; totalPages: number | null; playerName: string | null }> {
+  ): Promise<{
+    matches: Match[]
+    legitimateEmpty: boolean
+    totalPages: number | null
+    playerName: string | null
+  }> {
     const data = await this.fetchDocument(battleLogUrl(shortId, page))
     const playerName = readPlayerName(data, shortId)
     if (playerName) this.playerNames.set(shortId, playerName)
+    const parsed = parseBattleLogPage(data, shortId)
     return {
-      matches: parseBattleLog(data, shortId),
+      matches: parsed.matches,
+      legitimateEmpty: parsed.legitimateEmpty,
       totalPages: readBattleLogPageInfo(data).totalPages,
       playerName
     }
@@ -244,8 +251,9 @@ export class ElectronBucklerSource implements MatchSource {
     return this.playerNames.get(shortId) ?? null
   }
 
-  async fetchMatches(shortId: string, page = 1): Promise<Match[]> {
-    return (await this.fetchPage(shortId, page)).matches
+  async fetchMatches(shortId: string, page = 1): Promise<MatchFetchResult> {
+    const { matches, legitimateEmpty } = await this.fetchPage(shortId, page)
+    return { matches, legitimateEmpty }
   }
 
   async fetchCurrentRatings(shortId: string): Promise<CurrentRating[]> {
@@ -327,17 +335,21 @@ export class ElectronBucklerSource implements MatchSource {
     throw new Error('Buckler 请求失败')
   }
 
-  async fetchAllMatches(shortId: string): Promise<Match[]> {
+  async fetchAllMatches(shortId: string): Promise<MatchFetchResult> {
     const all = new Map<string, Match>()
     const seen = new Set<string>()
     let totalPages: number | null = null
+    let legitimateEmpty = false
 
     for (let page = 1; page <= MAX_BACKFILL_PAGES; page += 1) {
       const result = await this.fetchPage(shortId, page)
       if (result.totalPages !== null && result.totalPages > 0) {
         totalPages = result.totalPages
       }
-      if (result.matches.length === 0) break
+      if (result.matches.length === 0) {
+        if (page === 1 && result.legitimateEmpty) legitimateEmpty = true
+        break
+      }
 
       const signature = result.matches
         .map((match) => match.replayId)
@@ -351,7 +363,7 @@ export class ElectronBucklerSource implements MatchSource {
       await sleep(PAGE_DELAY_MS)
     }
 
-    return [...all.values()]
+    return { matches: [...all.values()], legitimateEmpty: all.size === 0 && legitimateEmpty }
   }
 
   async close(): Promise<void> {

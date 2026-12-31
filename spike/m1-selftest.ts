@@ -212,6 +212,57 @@ const main = async (): Promise<void> => {
   await emptySource.sync('SELF')
   assert.equal(events.filter((event) => event.type === 'sync:warning').length, 1)
 
+  repo.upsertPlayer({ shortId: 'LEGIT_EMPTY', cfn: 'LegitEmpty' })
+  repo.insertMatch({ ...makeMatch(450, 'win', 2000), shortId: 'LEGIT_EMPTY' })
+  const legitEmptyEvents: ServerEvent[] = []
+  let legitEmptyFullCalls = 0
+  const legitEmptyService = new SyncService(
+    repo,
+    {
+      async fetchMatches() {
+        return { matches: [], legitimateEmpty: true }
+      },
+      async fetchAllMatches() {
+        legitEmptyFullCalls += 1
+        return { matches: [], legitimateEmpty: true }
+      }
+    },
+    (event) => legitEmptyEvents.push(event),
+    () => undefined
+  )
+  const legitEmptyFirst = await legitEmptyService.sync('LEGIT_EMPTY')
+  assert.equal(legitEmptyFirst.fullScan, true, 'legitimate empty full scan should complete')
+  assert.equal(legitEmptyFirst.fullScanError, undefined)
+  for (let i = 0; i < 4; i += 1) await legitEmptyService.sync('LEGIT_EMPTY')
+  assert.equal(legitEmptyFullCalls, 1, 'legitimate empty full scan should not retry immediately')
+  assert.equal(
+    legitEmptyEvents.filter((event) => event.type === 'sync:warning').length,
+    0,
+    'legitimate empty pages must not trigger data source warnings'
+  )
+
+  repo.upsertPlayer({ shortId: 'BROKEN_EMPTY', cfn: 'BrokenEmpty' })
+  repo.insertMatch({ ...makeMatch(460, 'win', 2001), shortId: 'BROKEN_EMPTY' })
+  const brokenEmptyEvents: ServerEvent[] = []
+  const brokenEmptyService = new SyncService(
+    repo,
+    {
+      async fetchMatches() {
+        return { matches: [], legitimateEmpty: false }
+      }
+    },
+    (event) => brokenEmptyEvents.push(event),
+    () => undefined
+  )
+  await brokenEmptyService.sync('BROKEN_EMPTY')
+  await brokenEmptyService.sync('BROKEN_EMPTY')
+  await brokenEmptyService.sync('BROKEN_EMPTY')
+  assert.equal(
+    brokenEmptyEvents.filter((event) => event.type === 'sync:warning').length,
+    1,
+    'structurally broken empty pages should still warn after 3 attempts'
+  )
+
   repo.upsertPlayer({ shortId: 'PAGING', cfn: 'Paging' })
   const pagingMatches = Array.from({ length: 7 }, (_, index) => ({
     ...makeMatch(200 + index, 'win', 1900 + index),

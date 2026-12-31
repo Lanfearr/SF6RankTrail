@@ -388,3 +388,27 @@ export function parseBattleLog(data: unknown, ownerShortId: string): Match[] {
   for (const match of matches) dedup.set(match.replayId, match)
   return [...dedup.values()]
 }
+
+export interface BattleLogParseResult {
+  matches: Match[]
+  /** 页面结构合法且 replay_list 明确为空数组（例如该账号当前赛季没有排位对局） */
+  legitimateEmpty: boolean
+}
+
+const readReplayList = (data: unknown): unknown[] | null => {
+  if (!isObject(data)) return null
+  const props = isObject(data.props) ? data.props : null
+  const pageProps = props && isObject(props.pageProps) ? props.pageProps : null
+  if (!pageProps) return null
+  const replayList = pick(pageProps, ['replay_list', 'replayList'])
+  return Array.isArray(replayList) ? replayList : null
+}
+
+export function parseBattleLogPage(data: unknown, ownerShortId: string): BattleLogParseResult {
+  const matches = parseBattleLog(data, ownerShortId)
+  const replayList = readReplayList(data)
+  return {
+    matches,
+    legitimateEmpty: matches.length === 0 && replayList !== null && replayList.length === 0
+  }
+}

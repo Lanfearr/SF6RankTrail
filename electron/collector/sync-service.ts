@@ -1,7 +1,7 @@
 import type { CurrentRating, Match, RatingPoint, ServerEvent, SyncStatus } from '../../shared/types'
 import type { Repository } from '../db/repository'
 import { Poller } from './poller'
-import type { MatchSource } from './fetcher'
+import type { MatchFetchResponse, MatchFetchResult, MatchSource } from './fetcher'
 
 export interface SyncResult {
   shortId: string
@@ -27,6 +27,7 @@ type MatchRange = {
 type RecentMatches = MatchRange & {
   matches: Match[]
   fetched: number
+  legitimateEmpty: boolean
 }
 
 type StoredMatch = {
@@ -41,6 +42,11 @@ type StoreResult = {
 }
 
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
+
+const normalizeFetchResult = (result: MatchFetchResponse): MatchFetchResult =>
+  Array.isArray(result)
+    ? { matches: result, legitimateEmpty: false }
+    : { matches: result.matches, legitimateEmpty: result.legitimateEmpty }
 
 const matchRange = (matches: Match[]): MatchRange => {
   let oldestFetchedAt: number | undefined
@@ -150,11 +156,20 @@ export class SyncService {
     let fullScanError: string | undefined
     if (needsFullScan) {
       try {
-        const all = await this.source.fetchAllMatches!(shortId)
-        if (all.length === 0 && this.repo.countMatches(shortId) > 0) {
+        const all = normalizeFetchResult(await this.source.fetchAllMatches!(shortId))
+        if (
+          all.matches.length === 0 &&
+          !all.legitimateEmpty &&
+          this.repo.countMatches(shortId) > 0
+        ) {
           throw new Error('完整扫描未返回对局')
         }
-        recent = { matches: all, fetched: all.length, ...matchRange(all) }
+        recent = {
+          matches: all.matches,
+          fetched: all.matches.length,
+          legitimateEmpty: all.matches.length === 0 && all.legitimateEmpty,
+          ...matchRange(all.matches)
+        }
         fullScanCompleted = true
       } catch (error) {
         fullScanError = error instanceof Error ? error.message : String(error)
@@ -212,7 +227,7 @@ export class SyncService {
       this.emit({ type: 'session:update', payload: session })
     }
 
-    this.checkDataHealth(shortId, recent.fetched)
+    this.checkDataHealth(shortId, recent.fetched, recent.legitimateEmpty)
     return {
       shortId,
       fetched: recent.fetched,
@@ -239,16 +254,21 @@ export class SyncService {
     const scanned = new Map<string, Match>()
     let previousSignature = ''
     let fetched = 0
+    let legitimateEmpty = false
 
     for (let page = 1; page <= MAX_INCREMENTAL_PAGES; page += 1) {
-      const matches = await this.source.fetchMatches(shortId, page)
+      const pageResult = normalizeFetchResult(await this.source.fetchMatches(shortId, page))
+      const matches = pageResult.matches
       const signature = matches
         .map((match) => match.replayId)
         .sort()
         .join('|')
       if (page > 1 && signature === previousSignature) break
       previousSignature = signature
-      if (matches.length === 0) break
+      if (matches.length === 0) {
+        if (page === 1 && pageResult.legitimateEmpty) legitimateEmpty = true
+        break
+      }
 
       fetched += matches.length
       let pageNew = 0
@@ -266,7 +286,12 @@ export class SyncService {
       if (page < MAX_INCREMENTAL_PAGES) await sleep(PAGE_DELAY_MS)
     }
 
-    return { matches: [...found.values()], fetched, ...matchRange([...scanned.values()]) }
+    return {
+      matches: [...found.values()],
+      fetched,
+      legitimateEmpty,
+      ...matchRange([...scanned.values()])
+    }
   }
 
   private storeMatches(shortId: string, matches: Match[]): StoreResult {
@@ -322,8 +347,8 @@ export class SyncService {
     })
   }
 
-  private checkDataHealth(shortId: string, fetched: number): void {
-    if (fetched > 0) {
+  private checkDataHealth(shortId: string, fetched: number, legitimateEmpty = false): void {
+    if (fetched > 0 || legitimateEmpty) {
       this.zeroStreak.delete(shortId)
       return
     }
