@@ -336,6 +336,7 @@ interface SideInfo {
   character: string | null
   masterRating: number | null
   lp: number | null
+  leagueRank: number | null
   roundResults: number[]
 }
 
@@ -360,6 +361,7 @@ const readSide = (raw: unknown): SideInfo | null => {
     character: readCharacterName(info),
     masterRating: asNumber(pick(info, ['master_rating', 'masterRating'])),
     lp: asNumber(pick(info, ['league_point', 'leaguePoint', 'lp'])),
+    leagueRank: asNumber(pick(info, ['league_rank', 'leagueRank'])),
     roundResults: rounds
   }
 }
@@ -399,6 +401,12 @@ export function normalizeMatch(raw: unknown, ownerShortId: string): Match | null
     ])
   )
 
+  const battleType = asNumber(pick(raw, ['replay_battle_type', 'replayBattleType']))
+  const battleTypeName = asString(
+    pick(raw, ['replay_battle_type_name', 'replayBattleTypeName'])
+  )
+  const hasRounds = me.roundResults.length > 0 || opp.roundResults.length > 0
+
   return {
     replayId,
     shortId: ownerShortId,
@@ -413,7 +421,11 @@ export function normalizeMatch(raw: unknown, ownerShortId: string): Match | null
     oppLp: opp.lp,
     playedAt: playedAt ?? Date.now(),
     season: asString(pick(raw, ['season', 'season_id', 'seasonId'])),
-    createdAt: Date.now()
+    createdAt: Date.now(),
+    mode: battleModeFromType(battleType, battleTypeName),
+    roundResults: hasRounds ? { my: me.roundResults, opp: opp.roundResults } : null,
+    myRank: me.leagueRank,
+    oppRank: opp.leagueRank
   }
 }
 
