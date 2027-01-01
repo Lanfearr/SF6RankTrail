@@ -25,10 +25,32 @@ CREATE TABLE IF NOT EXISTS matches (
   played_at     INTEGER NOT NULL,
   season        TEXT,
   created_at    INTEGER NOT NULL,
+  mode          TEXT,
+  round_results TEXT,
+  my_rank       INTEGER,
+  opp_rank      INTEGER,
   PRIMARY KEY (short_id, replay_id)
 );
 CREATE INDEX IF NOT EXISTS idx_matches_short_time
   ON matches(short_id, played_at DESC);
+
+CREATE TABLE IF NOT EXISTS match_favorites (
+  short_id      TEXT NOT NULL REFERENCES players(short_id),
+  replay_id     TEXT NOT NULL,
+  created_at    INTEGER NOT NULL,
+  PRIMARY KEY (short_id, replay_id)
+);
+
+CREATE TABLE IF NOT EXISTS match_tags (
+  id            INTEGER PRIMARY KEY AUTOINCREMENT,
+  short_id      TEXT NOT NULL REFERENCES players(short_id),
+  replay_id     TEXT NOT NULL,
+  tag           TEXT NOT NULL,
+  created_at    INTEGER NOT NULL,
+  UNIQUE (short_id, replay_id, tag)
+);
+CREATE INDEX IF NOT EXISTS idx_match_tags_short_tag
+  ON match_tags(short_id, tag);
 
 CREATE TABLE IF NOT EXISTS rating_points (
   id            INTEGER PRIMARY KEY AUTOINCREMENT,

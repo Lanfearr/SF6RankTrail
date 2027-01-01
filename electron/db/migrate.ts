@@ -9,7 +9,7 @@ export interface OpenDatabaseResult {
   migrated: boolean
 }
 
-export const SCHEMA_VERSION = 2
+export const SCHEMA_VERSION = 3
 
 const tableExists = (db: Db, table: string): boolean =>
   Boolean(
@@ -82,16 +82,22 @@ const migrateMatchesPrimaryKey = (db: Db): void => {
         played_at     INTEGER NOT NULL,
         season        TEXT,
         created_at    INTEGER NOT NULL,
+        mode          TEXT,
+        round_results TEXT,
+        my_rank       INTEGER,
+        opp_rank      INTEGER,
         PRIMARY KEY (short_id, replay_id)
       );
     `)
     db.exec(`
       INSERT INTO matches_new
         (replay_id, short_id, opponent_id, opponent_name, my_char, opp_char, result,
-         my_mr, opp_mr, my_lp, opp_lp, played_at, season, created_at)
+         my_mr, opp_mr, my_lp, opp_lp, played_at, season, created_at,
+         mode, round_results, my_rank, opp_rank)
       SELECT
         replay_id, short_id, opponent_id, opponent_name, my_char, opp_char, result,
-        my_mr, opp_mr, my_lp, opp_lp, played_at, season, created_at
+        my_mr, opp_mr, my_lp, opp_lp, played_at, season, created_at,
+        mode, round_results, my_rank, opp_rank
       FROM matches;
     `)
     db.exec('DROP TABLE matches;')
@@ -152,7 +158,9 @@ export function openDatabase(file: string, schema: string): OpenDatabaseResult {
       (hadSessions && !columnNames(db, 'sessions').includes('character')) ||
       (hadSessionMarks && !columnNames(db, 'session_marks').includes('character'))
     const needsSessionResplit = (hadMatches || hadSessions) && version < SCHEMA_VERSION
-    const needsWork = needsMatchesRebuild || needsCharacterColumns || needsSessionResplit
+    const needsPhase1Columns = hadMatches && version < 3
+    const needsWork =
+      needsMatchesRebuild || needsCharacterColumns || needsSessionResplit || needsPhase1Columns
 
     if (needsWork) backupBeforeMigration(db, file)
 
@@ -163,8 +171,15 @@ export function openDatabase(file: string, schema: string): OpenDatabaseResult {
     ensureColumn(db, 'sessions', 'end_lp', 'end_lp INTEGER')
     ensureColumn(db, 'sessions', 'character', 'character TEXT')
     ensureColumn(db, 'session_marks', 'character', 'character TEXT')
+    ensureColumn(db, 'matches', 'mode', 'mode TEXT')
+    ensureColumn(db, 'matches', 'round_results', 'round_results TEXT')
+    ensureColumn(db, 'matches', 'my_rank', 'my_rank INTEGER')
+    ensureColumn(db, 'matches', 'opp_rank', 'opp_rank INTEGER')
 
     if (needsMatchesRebuild) migrateMatchesPrimaryKey(db)
+    if (version < 3 && hadMatches) {
+      db.exec("UPDATE matches SET mode = 'rank' WHERE mode IS NULL")
+    }
 
     db.exec(`PRAGMA user_version = ${SCHEMA_VERSION};`)
     assertDatabaseHealthy(db)

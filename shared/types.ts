@@ -14,6 +14,11 @@ export interface Player {
   createdAt: number
 }
 
+export interface RoundResults {
+  my: number[]
+  opp: number[]
+}
+
 export interface Match {
   replayId: string
   shortId: string
@@ -29,6 +34,16 @@ export interface Match {
   playedAt: number
   season: string | null
   createdAt: number
+  mode?: BattleMode | null
+  roundResults?: RoundResults | null
+  myRank?: number | null
+  oppRank?: number | null
+  favorite?: boolean
+}
+
+export interface TagStat {
+  tag: string
+  count: number
 }
 
 export interface RatingPoint {
@@ -163,6 +178,12 @@ export interface MatchQuery {
   kind?: RatingKind | null
   from?: number
   to?: number
+  mode?: BattleMode | null
+  favorite?: boolean | null
+  tag?: string | null
+  opponent?: string | null
+  ratingMin?: number | null
+  ratingMax?: number | null
 }
 
 export interface MatchPage {

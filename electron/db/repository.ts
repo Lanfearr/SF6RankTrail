@@ -1,4 +1,5 @@
 import type {
+  BattleMode,
   CharacterStat,
   CurrentRating,
   ImportSummary,
@@ -14,6 +15,7 @@ import type {
   RatingQuery,
   RatingSnapshot,
   RivalStat,
+  RoundResults,
   SeasonStat,
   SessionHistoryEntry,
   SessionSummary
@@ -44,6 +46,11 @@ interface MatchRow {
   played_at: number
   season: string | null
   created_at: number
+  mode: string | null
+  round_results: string | null
+  my_rank: number | null
+  opp_rank: number | null
+  favorite?: number
 }
 
 interface RatingRow {
@@ -110,6 +117,29 @@ const toPlayer = (row: PlayerRow): Player => ({
   createdAt: row.created_at
 })
 
+const parseRoundResults = (raw: string | null): RoundResults | null => {
+  if (!raw) return null
+  try {
+    const parsed = JSON.parse(raw) as unknown
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null
+    const record = parsed as Record<string, unknown>
+    const toNumbers = (value: unknown): number[] =>
+      Array.isArray(value)
+        ? value.map((entry) => (typeof entry === 'number' ? entry : Number(entry))).filter(Number.isFinite)
+        : []
+    return { my: toNumbers(record['my']), opp: toNumbers(record['opp']) }
+  } catch {
+    return null
+  }
+}
+
+const modeFromRow = (value: string | null): BattleMode | null => {
+  if (!value) return null
+  return ['rank', 'casual', 'custom', 'hub', 'tournament', 'unknown'].includes(value)
+    ? (value as BattleMode)
+    : 'unknown'
+}
+
 const toMatch = (row: MatchRow): Match => ({
   replayId: row.replay_id,
   shortId: row.short_id,
@@ -124,7 +154,12 @@ const toMatch = (row: MatchRow): Match => ({
   oppLp: row.opp_lp,
   playedAt: row.played_at,
   season: row.season,
-  createdAt: row.created_at
+  createdAt: row.created_at,
+  mode: modeFromRow(row.mode ?? null),
+  roundResults: parseRoundResults(row.round_results ?? null),
+  myRank: row.my_rank ?? null,
+  oppRank: row.opp_rank ?? null,
+  ...(row.favorite === undefined ? {} : { favorite: row.favorite === 1 })
 })
 
 const toRating = (row: RatingRow): RatingPoint => ({
@@ -213,6 +248,8 @@ export class Repository {
       this.db.prepare('DELETE FROM rating_points WHERE short_id = ?').run(shortId)
       this.db.prepare('DELETE FROM sessions WHERE short_id = ?').run(shortId)
       this.db.prepare('DELETE FROM session_marks WHERE short_id = ?').run(shortId)
+      this.db.prepare('DELETE FROM match_tags WHERE short_id = ?').run(shortId)
+      this.db.prepare('DELETE FROM match_favorites WHERE short_id = ?').run(shortId)
       this.db.prepare('DELETE FROM matches WHERE short_id = ?').run(shortId)
       this.db.prepare('DELETE FROM settings WHERE key = ?').run(`backfill:${shortId}`)
       const info = this.db
@@ -227,12 +264,16 @@ export class Repository {
   }
 
   insertMatch(match: Match): boolean {
+    const roundResults = match.roundResults
+      ? JSON.stringify({ my: match.roundResults.my ?? [], opp: match.roundResults.opp ?? [] })
+      : null
     const info = this.db
       .prepare(
         `INSERT OR IGNORE INTO matches
           (replay_id, short_id, opponent_id, opponent_name, my_char, opp_char, result,
-           my_mr, opp_mr, my_lp, opp_lp, played_at, season, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+           my_mr, opp_mr, my_lp, opp_lp, played_at, season, created_at,
+           mode, round_results, my_rank, opp_rank)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       )
       .run(
         match.replayId,
@@ -248,7 +289,45 @@ export class Repository {
         match.oppLp,
         match.playedAt,
         match.season,
-        match.createdAt
+        match.createdAt,
+        match.mode ?? null,
+        roundResults,
+        match.myRank ?? null,
+        match.oppRank ?? null
+      ) as unknown as RunResult
+    return Number(info.changes) > 0
+  }
+
+  enrichMatch(shortId: string, match: Match): boolean {
+    const roundResults = match.roundResults
+      ? JSON.stringify({ my: match.roundResults.my ?? [], opp: match.roundResults.opp ?? [] })
+      : null
+    const info = this.db
+      .prepare(
+        `UPDATE matches
+         SET mode = COALESCE(mode, ?),
+             round_results = COALESCE(round_results, ?),
+             my_rank = COALESCE(my_rank, ?),
+             opp_rank = COALESCE(opp_rank, ?)
+         WHERE short_id = ? AND replay_id = ?
+           AND (
+             (mode IS NULL AND ? IS NOT NULL) OR
+             (round_results IS NULL AND ? IS NOT NULL) OR
+             (my_rank IS NULL AND ? IS NOT NULL) OR
+             (opp_rank IS NULL AND ? IS NOT NULL)
+           )`
+      )
+      .run(
+        match.mode ?? null,
+        roundResults,
+        match.myRank ?? null,
+        match.oppRank ?? null,
+        shortId,
+        match.replayId,
+        match.mode ?? null,
+        roundResults,
+        match.myRank ?? null,
+        match.oppRank ?? null
       ) as unknown as RunResult
     return Number(info.changes) > 0
   }
