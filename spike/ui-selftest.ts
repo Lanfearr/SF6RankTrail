@@ -527,6 +527,42 @@ const main = async (): Promise<void> => {
       'MR'
     )
 
+    await window.locator('.match-table-row').first().click({ button: 'right' })
+    await window.waitForSelector('.context-menu', { timeout: 5_000 })
+    await window.locator('.context-menu .tag-chip', { hasText: '乱按' }).click()
+    await window.waitForFunction(
+      () => document.querySelector('.context-menu .tag-chip.active')?.textContent === '乱按',
+      undefined,
+      { timeout: 5_000 }
+    )
+    await window.locator('.context-menu-item', { hasText: '收藏对局' }).click()
+    await window.waitForFunction(
+      () => document.querySelector('.match-table-row .favorite-star') !== null,
+      undefined,
+      { timeout: 5_000 }
+    )
+    await window.waitForFunction(
+      () => document.querySelectorAll('.match-table-row').length === 5,
+      undefined,
+      { timeout: 5_000 }
+    )
+    await window.locator('.filter-bar select').nth(3).selectOption('乱按')
+    await window.waitForFunction(
+      () => document.querySelectorAll('.match-table-row').length === 1,
+      undefined,
+      { timeout: 5_000 }
+    )
+    await window.click('.filter-bar button:has-text("清除筛选")')
+    await window.waitForFunction(
+      () => document.querySelectorAll('.match-table-row').length === 5,
+      undefined,
+      { timeout: 5_000 }
+    )
+    assert.equal(
+      await window.locator('.match-table-row .favorite-star').count(),
+      1
+    )
+
     await window.locator('.match-table-row').first().click()
     await window.waitForSelector('.detail-grid', { timeout: 5_000 })
     assert.equal(await window.textContent('.result-large'), '胜利')
@@ -582,6 +618,34 @@ const main = async (): Promise<void> => {
     await tag.locator('.tag-remove').click()
     await tag.waitFor({ state: 'detached', timeout: 5_000 })
     assert.equal(await window.locator('.player-tag').count(), 2)
+
+    const recentChip = window.locator('.recent-targets .tag-chip', { hasText: '999999999' })
+    await recentChip.waitFor({ timeout: 5_000 })
+    await recentChip.click()
+    assert.equal(await inputs.nth(0).inputValue(), '999999999')
+
+    await window.waitForSelector('.review-tags-card', { timeout: 5_000 })
+    const reviewInput = window.locator('.review-tags-card input[placeholder="自定义标签"]')
+    await reviewInput.fill('测试标签')
+    await window.click('.review-tags-card button:has-text("添加标签")')
+    await window.waitForSelector('.review-tag-option:has-text("测试标签")', { timeout: 5_000 })
+    await window.click('.review-tag-option:has-text("测试标签") button')
+    await window.waitForFunction(
+      () =>
+        !Array.from(document.querySelectorAll('.review-tag-option')).some((entry) =>
+          entry.textContent?.includes('测试标签')
+        ),
+      undefined,
+      { timeout: 5_000 }
+    )
+
+    await window.waitForSelector('.anti-tilt-card', { timeout: 5_000 })
+    const alertPromise = app.waitForEvent('window')
+    await window.click('.anti-tilt-card button:has-text("测试提醒")')
+    const alert = await alertPromise
+    await alert.waitForSelector('h1', { state: 'attached', timeout: 5_000 })
+    assert.equal(await alert.textContent('h1'), '防连败提醒（测试）')
+    await alert.close()
 
     const chartPromise = app.waitForEvent('window')
     await window.click('.main-header-actions button:has-text("打开图表")')

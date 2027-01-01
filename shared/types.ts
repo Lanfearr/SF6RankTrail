@@ -430,6 +430,8 @@ export interface ImportSummary {
   ratings: number
   skippedMatches: number
   skippedRatings: number
+  favorites?: number
+  tags?: number
 }
 
 export interface ImportResult extends ExportResult {

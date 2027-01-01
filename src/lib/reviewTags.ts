@@ -14,7 +14,7 @@ export function parseReviewTagOptions(raw: string | null | undefined): string[] 
       const tag = normalize(entry)
       if (tag && !tags.includes(tag)) tags.push(tag)
     }
-    return tags.length > 0 ? tags : [...PRESET_REVIEW_TAGS]
+    return tags
   } catch {
     return [...PRESET_REVIEW_TAGS]
   }

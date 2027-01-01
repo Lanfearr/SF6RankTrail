@@ -2,6 +2,12 @@ import assert from 'node:assert'
 import { readFileSync } from 'node:fs'
 import { DatabaseSync } from 'node:sqlite'
 import { Repository } from '../electron/db/repository'
+import {
+  mergeTagOptions,
+  parseReviewTagOptions,
+  PRESET_REVIEW_TAGS,
+  serializeReviewTagOptions
+} from '../src/lib/reviewTags'
 import type { Match } from '../shared/types'
 
 const db = new DatabaseSync(':memory:')
@@ -81,5 +87,62 @@ assert.deepEqual(
   leftovers.map((row) => Number(row.total)),
   [0, 0]
 )
+
+// Import preserves favorites/tags and is idempotent.
+const importPlayer = repo.upsertPlayer({ shortId: 'IMP', cfn: 'Import', isSelf: false })
+const importMatch: Match = {
+  ...base,
+  shortId: 'IMP',
+  replayId: 'imp-1',
+  opponentId: 'OPP-9',
+  opponentName: 'Gamma',
+  playedAt: 4000,
+  mode: 'casual',
+  roundResults: { my: [0, 1], opp: [2, 0] },
+  myRank: 12,
+  oppRank: 20
+}
+const firstImport = repo.importPlayerData({
+  player: importPlayer,
+  matches: [importMatch],
+  ratings: [],
+  favorites: ['imp-1'],
+  tags: [{ replayId: 'imp-1', tag: '总被投' }]
+})
+assert.equal(firstImport.favorites, 1)
+assert.equal(firstImport.tags, 1)
+assert.equal(repo.isFavorite('IMP', 'imp-1'), true)
+assert.deepEqual(repo.listMatchTags('IMP', 'imp-1'), ['总被投'])
+const imported = repo.listMatches({ shortId: 'IMP' })[0]
+assert.equal(imported?.mode, 'casual')
+assert.deepEqual(imported?.roundResults, { my: [0, 1], opp: [2, 0] })
+assert.equal(imported?.myRank, 12)
+assert.equal(imported?.oppRank, 20)
+
+const secondImport = repo.importPlayerData({
+  player: importPlayer,
+  matches: [importMatch],
+  ratings: [],
+  favorites: ['imp-1'],
+  tags: [{ replayId: 'imp-1', tag: '总被投' }]
+})
+assert.equal(secondImport.favorites, 0)
+assert.equal(secondImport.tags, 0)
+assert.equal(secondImport.skippedMatches, 1)
+assert.equal(repo.listMatches({ shortId: 'IMP' }).length, 1)
+assert.equal(repo.deletePlayer('IMP'), true)
+
+// Review tag option helpers.
+assert.deepEqual(parseReviewTagOptions(null), PRESET_REVIEW_TAGS)
+assert.deepEqual(parseReviewTagOptions('bad json'), PRESET_REVIEW_TAGS)
+assert.deepEqual(parseReviewTagOptions('[]'), [])
+assert.deepEqual(
+  parseReviewTagOptions(serializeReviewTagOptions([' 乱按 ', '乱按', '', '新标签'])),
+  ['乱按', '新标签']
+)
+assert.deepEqual(mergeTagOptions(PRESET_REVIEW_TAGS, ['乱按', '新标签']), [
+  ...PRESET_REVIEW_TAGS,
+  '新标签'
+])
 
 console.log('[phase1-selftest] repo OK')

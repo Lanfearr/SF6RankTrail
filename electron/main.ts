@@ -579,7 +579,19 @@ function csvCell(value: unknown): string {
   return `"${text.replace(/"/g, '""')}"`
 }
 
-function matchesCsv(matches: Match[]): string {
+function formatRoundResults(roundResults: Match['roundResults']): string {
+  if (!roundResults) return ''
+  return `my:${roundResults.my.join('|')};opp:${roundResults.opp.join('|')}`
+}
+
+function matchesCsv(
+  matches: Match[],
+  context: {
+    myPlayer: string
+    favoriteIds: Set<string>
+    tagsByReplay: Map<string, string[]>
+  }
+): string {
   const header = [
     'replay_id',
     'played_at',
@@ -593,7 +605,14 @@ function matchesCsv(matches: Match[]): string {
     'opp_lp',
     'season',
     'opponent_id',
-    'opponent_name'
+    'opponent_name',
+    'mode',
+    'my_player',
+    'my_rank',
+    'opp_rank',
+    'round_results',
+    'favorite',
+    'tags'
   ]
   const rows = matches.map((match) =>
     [
@@ -609,7 +628,14 @@ function matchesCsv(matches: Match[]): string {
       match.oppLp,
       match.season,
       match.opponentId,
-      match.opponentName
+      match.opponentName,
+      match.mode,
+      context.myPlayer,
+      match.myRank,
+      match.oppRank,
+      formatRoundResults(match.roundResults),
+      context.favoriteIds.has(match.replayId) ? '1' : '0',
+      (context.tagsByReplay.get(match.replayId) ?? []).join(';')
     ]
       .map(csvCell)
       .join(',')
@@ -625,6 +651,25 @@ const optionalString = (value: unknown): string | null =>
 
 const optionalNumber = (value: unknown): number | null =>
   typeof value === 'number' && Number.isFinite(value) ? value : null
+
+const BATTLE_MODES: BattleMode[] = ['rank', 'casual', 'custom', 'hub', 'tournament', 'unknown']
+
+const optionalMode = (value: unknown): BattleMode | null =>
+  typeof value === 'string' && BATTLE_MODES.includes(value as BattleMode)
+    ? (value as BattleMode)
+    : null
+
+const optionalRoundResults = (value: unknown): Match['roundResults'] => {
+  if (!isRecord(value)) return null
+  if (!Array.isArray(value['my']) && !Array.isArray(value['opp'])) return null
+  const toNumbers = (raw: unknown): number[] =>
+    Array.isArray(raw)
+      ? raw
+          .map((entry) => (typeof entry === 'number' ? entry : Number(entry)))
+          .filter((entry) => Number.isFinite(entry))
+      : []
+  return { my: toNumbers(value['my']), opp: toNumbers(value['opp']) }
+}
 
 function readImportFile(filePath: string): ImportResult {
   const raw = JSON.parse(readFileSync(filePath, 'utf8')) as unknown
@@ -647,6 +692,7 @@ function readImportFile(filePath: string): ImportResult {
   }
 
   const matches: Match[] = []
+  const favoriteIds: string[] = []
   if (Array.isArray(raw['matches'])) {
     for (const entry of raw['matches']) {
       if (!isRecord(entry)) continue
@@ -660,6 +706,7 @@ function readImportFile(filePath: string): ImportResult {
       ) {
         continue
       }
+      if (entry['favorite'] === true) favoriteIds.push(replayId)
       matches.push({
         replayId,
         shortId,
@@ -674,8 +721,28 @@ function readImportFile(filePath: string): ImportResult {
         oppLp: optionalNumber(entry['oppLp']),
         playedAt,
         season: optionalString(entry['season']),
-        createdAt: optionalNumber(entry['createdAt']) ?? playedAt
+        createdAt: optionalNumber(entry['createdAt']) ?? playedAt,
+        mode: optionalMode(entry['mode']),
+        roundResults: optionalRoundResults(entry['roundResults']),
+        myRank: optionalNumber(entry['myRank']),
+        oppRank: optionalNumber(entry['oppRank'])
       })
+    }
+  }
+
+  if (Array.isArray(raw['favorites'])) {
+    for (const value of raw['favorites']) {
+      if (typeof value === 'string' && value.length > 0) favoriteIds.push(value)
+    }
+  }
+
+  const tags: Array<{ replayId: string; tag: string }> = []
+  if (Array.isArray(raw['tags'])) {
+    for (const entry of raw['tags']) {
+      if (!isRecord(entry)) continue
+      const replayId = optionalString(entry['replayId'])
+      const tag = optionalString(entry['tag'])
+      if (replayId && tag) tags.push({ replayId, tag })
     }
   }
 
@@ -713,7 +780,13 @@ function readImportFile(filePath: string): ImportResult {
     throw new Error('备份中没有可导入的对局或分数数据')
   }
 
-  const summary = repo.importPlayerData({ player, matches, ratings })
+  const summary = repo.importPlayerData({
+    player,
+    matches,
+    ratings,
+    favorites: [...new Set(favoriteIds)],
+    tags
+  })
   broadcastActivePlayer()
   hub.broadcast({ type: 'snapshot', payload: currentSnapshot() })
   return { ok: true, path: filePath, summary }
@@ -971,7 +1044,16 @@ function registerIpc(): void {
       ])
       if (!filePath) return { ok: false, message: '已取消' }
       const matches = repo.listMatches({ shortId, limit: 1_000_000 })
-      writeFileSync(filePath, matchesCsv(matches), 'utf8')
+      const player = repo.listPlayers().find((entry) => entry.shortId === shortId) ?? null
+      const myPlayer = player?.displayName ?? player?.cfn ?? shortId
+      const favoriteIds = new Set(repo.listFavoriteIds(shortId))
+      const tagsByReplay = new Map<string, string[]>()
+      for (const entry of repo.listAllMatchTags(shortId)) {
+        const existing = tagsByReplay.get(entry.replayId) ?? []
+        existing.push(entry.tag)
+        tagsByReplay.set(entry.replayId, existing)
+      }
+      writeFileSync(filePath, matchesCsv(matches, { myPlayer, favoriteIds, tagsByReplay }), 'utf8')
       return { ok: true, path: filePath }
     } catch (error) {
       return { ok: false, message: error instanceof Error ? error.message : String(error) }
@@ -989,6 +1071,8 @@ function registerIpc(): void {
         exportedAt: Date.now(),
         player,
         matches: repo.listMatches({ shortId, limit: 1_000_000 }),
+        favorites: repo.listFavoriteIds(shortId),
+        tags: repo.listAllMatchTags(shortId),
         ratings: {
           MR: repo.listRatings({ shortId, kind: 'MR' }),
           LP: repo.listRatings({ shortId, kind: 'LP' })

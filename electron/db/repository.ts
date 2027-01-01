@@ -391,12 +391,16 @@ export class Repository {
     player: Player
     matches: Match[]
     ratings: RatingPoint[]
+    favorites?: string[]
+    tags?: Array<{ replayId: string; tag: string }>
   }): ImportSummary {
     const shortId = input.player.shortId
     let insertedMatches = 0
     let skippedMatches = 0
     let insertedRatings = 0
     let skippedRatings = 0
+    let insertedFavorites = 0
+    let insertedTags = 0
 
     this.upsertPlayer({
       shortId,
@@ -465,6 +469,31 @@ export class Repository {
         })
         insertedRatings += 1
       }
+
+      for (const replayId of input.favorites ?? []) {
+        if (typeof replayId !== 'string' || replayId.length === 0) continue
+        const info = this.db
+          .prepare(
+            `INSERT OR IGNORE INTO match_favorites (short_id, replay_id, created_at)
+             VALUES (?, ?, ?)`
+          )
+          .run(shortId, replayId, Date.now()) as unknown as RunResult
+        if (Number(info.changes) > 0) insertedFavorites += 1
+      }
+
+      for (const entry of input.tags ?? []) {
+        if (!entry || typeof entry.replayId !== 'string' || typeof entry.tag !== 'string') continue
+        const tag = entry.tag.trim().slice(0, 40)
+        if (!entry.replayId || !tag) continue
+        const info = this.db
+          .prepare(
+            `INSERT OR IGNORE INTO match_tags (short_id, replay_id, tag, created_at)
+             VALUES (?, ?, ?, ?)`
+          )
+          .run(shortId, entry.replayId, tag, Date.now()) as unknown as RunResult
+        if (Number(info.changes) > 0) insertedTags += 1
+      }
+
       this.db.exec('COMMIT')
     } catch (error) {
       this.db.exec('ROLLBACK')
@@ -476,7 +505,9 @@ export class Repository {
       matches: insertedMatches,
       ratings: insertedRatings,
       skippedMatches,
-      skippedRatings
+      skippedRatings,
+      favorites: insertedFavorites,
+      tags: insertedTags
     }
   }
 

@@ -1219,7 +1219,16 @@ button.chart-icon:focus-visible {
   border: 1px solid rgba(255, 255, 255, 0.08);
   border-radius: 12px;
   background: #17171f;
-  overflow: hidden;
+  overflow: visible;
+}
+
+.match-table-head {
+  border-radius: 12px 12px 0 0;
+}
+
+.match-table-row:last-child {
+  border-bottom: 0;
+  border-radius: 0 0 12px 12px;
 }
 
 .match-table-head,
@@ -2342,4 +2351,35 @@ button.chart-icon:focus-visible {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
+}
+
+.review-tag-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.review-tag-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 4px 2px 9px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 999px;
+  font-size: 11px;
+  color: #d4d4d8;
+}
+
+.review-tag-option button {
+  border: 0;
+  background: transparent;
+  color: #9ca3af;
+  cursor: pointer;
+  font-size: 13px;
+  line-height: 1;
+  padding: 0 4px;
+}
+
+.review-tag-option button:hover {
+  color: #fca5a5;
 }

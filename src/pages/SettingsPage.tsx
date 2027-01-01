@@ -7,6 +7,12 @@ import type {
 } from '@shared/types'
 import { parseRecentTargets, RECENT_TARGETS_SETTING_KEY } from '@shared/recentTargets'
 import { PageHeader } from '../components/Page'
+import {
+  parseReviewTagOptions,
+  PRESET_REVIEW_TAGS,
+  REVIEW_TAG_OPTIONS_KEY,
+  serializeReviewTagOptions
+} from '../lib/reviewTags'
 import { useAppStore } from '../store/useAppStore'
 
 const fileSize = (bytes: number | null): string => {
@@ -44,6 +50,9 @@ export function SettingsPage() {
   const [antiTiltWindowMinutes, setAntiTiltWindowMinutes] = useState('60')
   const [antiTiltCooldownMinutes, setAntiTiltCooldownMinutes] = useState('15')
   const [recentTargets, setRecentTargets] = useState<string[]>([])
+  const [reviewTags, setReviewTags] = useState<string[]>(PRESET_REVIEW_TAGS)
+  const [reviewPopupEnabled, setReviewPopupEnabled] = useState(true)
+  const [newReviewTag, setNewReviewTag] = useState('')
   const [chartMode, setChartMode] = useState<ChartMode>('mini')
   const [alwaysOnTop, setAlwaysOnTop] = useState(true)
   const [opacity, setOpacity] = useState(1)
@@ -117,14 +126,28 @@ export function SettingsPage() {
       window.api.getSetting('antiTiltThreshold'),
       window.api.getSetting('antiTiltWindowMinutes'),
       window.api.getSetting('antiTiltCooldownMinutes'),
-      window.api.getSetting(RECENT_TARGETS_SETTING_KEY)
-    ]).then(([enabledValue, thresholdValue, windowValue, cooldownValue, targetsValue]) => {
-      setAntiTiltEnabled(enabledValue !== '0')
-      if (thresholdValue) setAntiTiltThreshold(thresholdValue)
-      if (windowValue) setAntiTiltWindowMinutes(windowValue)
-      if (cooldownValue) setAntiTiltCooldownMinutes(cooldownValue)
-      setRecentTargets(parseRecentTargets(targetsValue))
-    })
+      window.api.getSetting(RECENT_TARGETS_SETTING_KEY),
+      window.api.getSetting(REVIEW_TAG_OPTIONS_KEY),
+      window.api.getSetting('reviewPopupEnabled')
+    ]).then(
+      ([
+        enabledValue,
+        thresholdValue,
+        windowValue,
+        cooldownValue,
+        targetsValue,
+        tagOptionsValue,
+        popupValue
+      ]) => {
+        setAntiTiltEnabled(enabledValue !== '0')
+        if (thresholdValue) setAntiTiltThreshold(thresholdValue)
+        if (windowValue) setAntiTiltWindowMinutes(windowValue)
+        if (cooldownValue) setAntiTiltCooldownMinutes(cooldownValue)
+        setRecentTargets(parseRecentTargets(targetsValue))
+        setReviewTags(parseReviewTagOptions(tagOptionsValue))
+        setReviewPopupEnabled(popupValue !== '0')
+      }
+    )
     void loadBackupStatus()
     void window.api.getVersion().then(setVersion)
     void window.api.getUpdateState().then((state) => {
@@ -177,6 +200,23 @@ export function SettingsPage() {
       window.api.setSetting('antiTiltCooldownMinutes', String(cooldownMinutes))
     ])
     setMessage('防连败提醒设置已保存')
+  }
+
+  const saveReviewTags = async (tags: string[]): Promise<void> => {
+    setReviewTags(tags)
+    await window.api.setSetting(REVIEW_TAG_OPTIONS_KEY, serializeReviewTagOptions(tags))
+  }
+
+  const addReviewTag = async (): Promise<void> => {
+    const tag = newReviewTag.trim().slice(0, 40)
+    if (!tag) return
+    if (!reviewTags.includes(tag)) await saveReviewTags([...reviewTags, tag])
+    setNewReviewTag('')
+  }
+
+  const applyReviewPopupEnabled = async (value: boolean): Promise<void> => {
+    setReviewPopupEnabled(value)
+    await window.api.setSetting('reviewPopupEnabled', value ? '1' : '0')
   }
 
   const applyInterval = async (): Promise<void> => {
@@ -432,6 +472,59 @@ export function SettingsPage() {
           </div>
           <span className="muted small">
             仅统计新同步到的对局；导入历史数据不会触发提醒。
+          </span>
+        </section>
+
+        <section className="card review-tags-card">
+          <div className="card-header">
+            <h2>复盘标签</h2>
+            <button
+              className="btn small"
+              onClick={() => void saveReviewTags([...PRESET_REVIEW_TAGS])}
+            >
+              恢复预置
+            </button>
+          </div>
+          <label className="check-row">
+            <input
+              type="checkbox"
+              checked={reviewPopupEnabled}
+              onChange={(event) => void applyReviewPopupEnabled(event.target.checked)}
+            />
+            <span>同步后显示复盘弹窗入口（预留）</span>
+          </label>
+          <div className="review-tag-options">
+            {reviewTags.length === 0 && <span className="muted small">暂无标签，点击“恢复预置”添加。</span>}
+            {reviewTags.map((tag) => (
+              <span key={tag} className="review-tag-option">
+                <span>{tag}</span>
+                <button
+                  type="button"
+                  title={`删除标签 ${tag}`}
+                  aria-label={`删除标签 ${tag}`}
+                  onClick={() => void saveReviewTags(reviewTags.filter((entry) => entry !== tag))}
+                >
+                  ×
+                </button>
+              </span>
+            ))}
+          </div>
+          <div className="row">
+            <input
+              className="input compact"
+              placeholder="自定义标签"
+              value={newReviewTag}
+              onChange={(event) => setNewReviewTag(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter') void addReviewTag()
+              }}
+            />
+            <button className="btn" onClick={() => void addReviewTag()}>
+              添加标签
+            </button>
+          </div>
+          <span className="muted small">
+            预置：{PRESET_REVIEW_TAGS.join('、')}。标签按账号隔离，可随时删除或补充。
           </span>
         </section>
 
