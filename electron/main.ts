@@ -11,6 +11,7 @@ import { join } from 'node:path'
 import type {
   AppSnapshot,
   AutoBackupStatus,
+  BattleMode,
   ChartMode,
   Diagnostics,
   ExportResult,
@@ -297,11 +298,19 @@ function readSyncInterval(): number {
   return Math.max(15_000, Math.min(120_000, raw))
 }
 
+function readSyncModes(): BattleMode[] {
+  const modes: BattleMode[] = ['rank']
+  if (repo.getSetting('syncCasual') === '1') modes.push('casual')
+  if (repo.getSetting('syncCustom') === '1') modes.push('custom')
+  return modes
+}
+
 function ensureSyncService(): SyncService | null {
   if (syncService) return syncService
   if (!hasSavedSession(sessionPath)) return null
   source = new ElectronBucklerSource(sessionPath)
   syncService = new SyncService(repo, source, (event) => hub?.broadcast(event), setStatus)
+  syncService.setModes(readSyncModes())
   return syncService
 }
 
@@ -800,6 +809,9 @@ function registerIpc(): void {
     repo.setSetting(key, value)
     if (key === 'syncIntervalMs' && syncService?.isRunning()) {
       startSync()
+    }
+    if (key === 'syncCasual' || key === 'syncCustom') {
+      syncService?.setModes(readSyncModes())
     }
     if (key === 'sessionIdleMs') {
       for (const player of repo.listPlayers()) repo.rebuildSessions(player.shortId)

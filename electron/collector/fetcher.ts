@@ -1,4 +1,4 @@
-import type { CurrentRating, Match } from '../../shared/types'
+import type { BattleMode, CurrentRating, Match } from '../../shared/types'
 
 export interface MatchFetchResult {
   matches: Match[]
@@ -9,8 +9,8 @@ export interface MatchFetchResult {
 export type MatchFetchResponse = Match[] | MatchFetchResult
 
 export interface MatchSource {
-  fetchMatches(shortId: string, page?: number): Promise<MatchFetchResponse>
-  fetchAllMatches?(shortId: string): Promise<MatchFetchResponse>
+  fetchMatches(shortId: string, page?: number, mode?: BattleMode): Promise<MatchFetchResponse>
+  fetchAllMatches?(shortId: string, mode?: BattleMode): Promise<MatchFetchResponse>
   fetchCurrentRatings?(shortId: string): Promise<CurrentRating[]>
   getPlayerName?(shortId: string): string | null
 }

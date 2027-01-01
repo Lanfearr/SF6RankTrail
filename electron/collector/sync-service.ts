@@ -1,4 +1,11 @@
-import type { CurrentRating, Match, RatingPoint, ServerEvent, SyncStatus } from '../../shared/types'
+import type {
+  BattleMode,
+  CurrentRating,
+  Match,
+  RatingPoint,
+  ServerEvent,
+  SyncStatus
+} from '../../shared/types'
 import type { Repository } from '../db/repository'
 import { Poller } from './poller'
 import type { MatchFetchResponse, MatchFetchResult, MatchSource } from './fetcher'
@@ -18,6 +25,7 @@ const MAX_INCREMENTAL_PAGES = 50
 const PAGE_DELAY_MS = 400
 const FULL_SCAN_INTERVAL_MS = 60 * 60 * 1000
 const FULL_SCAN_RETRY_MS = 5 * 60 * 1000
+const MULTI_MODE_INTERVAL_MS = 5 * 60 * 1000
 
 type MatchRange = {
   oldestFetchedAt?: number
@@ -71,6 +79,8 @@ export class SyncService {
   private readonly currentFailed = new Set<string>()
   private readonly fullScanRetryAt = new Map<string, number>()
   private readonly syncQueues = new Map<string, Promise<SyncResult>>()
+  private readonly modeFetchedAt = new Map<string, number>()
+  private modes: BattleMode[] = ['rank']
   private stopping = false
 
   constructor(
@@ -106,6 +116,18 @@ export class SyncService {
 
   getShortIds(): string[] {
     return [...this.shortIds]
+  }
+
+  setModes(modes: BattleMode[]): void {
+    const unique: BattleMode[] = []
+    for (const mode of modes) {
+      if (!unique.includes(mode)) unique.push(mode)
+    }
+    this.modes = unique.length > 0 ? unique : ['rank']
+  }
+
+  getModes(): BattleMode[] {
+    return [...this.modes]
   }
 
   async syncAll(): Promise<SyncResult[]> {
@@ -156,19 +178,25 @@ export class SyncService {
     let fullScanError: string | undefined
     if (needsFullScan) {
       try {
-        const all = normalizeFetchResult(await this.source.fetchAllMatches!(shortId))
-        if (
-          all.matches.length === 0 &&
-          !all.legitimateEmpty &&
-          this.repo.countMatches(shortId) > 0
-        ) {
+        const combined = new Map<string, Match>()
+        let fetched = 0
+        let anyNonLegitimateEmpty = false
+        for (const mode of this.modes) {
+          const all = normalizeFetchResult(await this.source.fetchAllMatches!(shortId, mode))
+          fetched += all.matches.length
+          if (all.matches.length > 0 || !all.legitimateEmpty) anyNonLegitimateEmpty = true
+          for (const match of all.matches) combined.set(match.replayId, match)
+          this.modeFetchedAt.set(`${shortId}:${mode}`, Date.now())
+        }
+        const matches = [...combined.values()]
+        if (matches.length === 0 && anyNonLegitimateEmpty && this.repo.countMatches(shortId) > 0) {
           throw new Error('完整扫描未返回对局')
         }
         recent = {
-          matches: all.matches,
-          fetched: all.matches.length,
-          legitimateEmpty: all.matches.length === 0 && all.legitimateEmpty,
-          ...matchRange(all.matches)
+          matches,
+          fetched,
+          legitimateEmpty: matches.length === 0 && !anyNonLegitimateEmpty,
+          ...matchRange(matches)
         }
         fullScanCompleted = true
       } catch (error) {
@@ -249,15 +277,46 @@ export class SyncService {
     return !Number.isFinite(lastScan) || Date.now() - lastScan >= FULL_SCAN_INTERVAL_MS
   }
 
+  private shouldFetchMode(shortId: string, mode: BattleMode): boolean {
+    if (mode === 'rank') return true
+    const last = this.modeFetchedAt.get(`${shortId}:${mode}`)
+    return last === undefined || Date.now() - last >= MULTI_MODE_INTERVAL_MS
+  }
+
   private async fetchRecent(shortId: string): Promise<RecentMatches> {
     const found = new Map<string, Match>()
     const scanned = new Map<string, Match>()
+    let fetched = 0
+    let legitimateEmpty = true
+
+    for (const mode of this.modes) {
+      if (!this.shouldFetchMode(shortId, mode)) continue
+      const modeResult = await this.fetchRecentMode(shortId, mode, found, scanned)
+      fetched += modeResult.fetched
+      if (modeResult.fetched > 0 || !modeResult.legitimateEmpty) legitimateEmpty = false
+      this.modeFetchedAt.set(`${shortId}:${mode}`, Date.now())
+    }
+
+    return {
+      matches: [...found.values()],
+      fetched,
+      legitimateEmpty: fetched === 0 && legitimateEmpty,
+      ...matchRange([...scanned.values()])
+    }
+  }
+
+  private async fetchRecentMode(
+    shortId: string,
+    mode: BattleMode,
+    found: Map<string, Match>,
+    scanned: Map<string, Match>
+  ): Promise<{ fetched: number; legitimateEmpty: boolean }> {
     let previousSignature = ''
     let fetched = 0
     let legitimateEmpty = false
 
     for (let page = 1; page <= MAX_INCREMENTAL_PAGES; page += 1) {
-      const pageResult = normalizeFetchResult(await this.source.fetchMatches(shortId, page))
+      const pageResult = normalizeFetchResult(await this.source.fetchMatches(shortId, page, mode))
       const matches = pageResult.matches
       const signature = matches
         .map((match) => match.replayId)
@@ -280,19 +339,16 @@ export class SyncService {
           this.repo.enrichMatch(shortId, match)
           continue
         }
-        found.set(match.replayId, match)
-        pageNew += 1
+        if (!found.has(match.replayId)) {
+          found.set(match.replayId, match)
+          pageNew += 1
+        }
       }
       if (pageNew === 0) break
       if (page < MAX_INCREMENTAL_PAGES) await sleep(PAGE_DELAY_MS)
     }
 
-    return {
-      matches: [...found.values()],
-      fetched,
-      legitimateEmpty,
-      ...matchRange([...scanned.values()])
-    }
+    return { fetched, legitimateEmpty }
   }
 
   private storeMatches(shortId: string, matches: Match[]): StoreResult {

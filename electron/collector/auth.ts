@@ -3,15 +3,25 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from '
 import { createServer } from 'node:net'
 import { dirname, join } from 'node:path'
 import { chromium, type Browser, type BrowserContext, type Page } from 'playwright'
-import type { LoginResult } from '../../shared/types'
+import type { BattleMode, LoginResult } from '../../shared/types'
 
 export const BUCKLER_HOME = 'https://www.streetfighter.com/6/buckler/'
 
 const LOGIN_WAIT_MS = 10 * 60 * 1000
 const CDP_WAIT_MS = 20_000
 
-export function battleLogUrl(shortId: string, page = 1): string {
-  return `https://www.streetfighter.com/6/buckler/profile/${shortId}/battlelog/rank?page=${page}`
+const BATTLE_LOG_ROUTES = {
+  rank: 'rank',
+  casual: 'casual',
+  custom: 'custom',
+  hub: 'hub',
+  tournament: 'tounament'
+} as const
+
+export function battleLogUrl(shortId: string, page = 1, mode: BattleMode = 'rank'): string {
+  const route =
+    mode in BATTLE_LOG_ROUTES ? BATTLE_LOG_ROUTES[mode as keyof typeof BATTLE_LOG_ROUTES] : 'rank'
+  return `https://www.streetfighter.com/6/buckler/profile/${shortId}/battlelog/${route}?page=${page}`
 }
 
 export function profileUrl(shortId: string): string {

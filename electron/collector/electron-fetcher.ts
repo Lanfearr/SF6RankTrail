@@ -1,6 +1,6 @@
 import { session, type Session } from 'electron'
 import { readFile } from 'node:fs/promises'
-import type { CurrentRating, Match, OpponentLeagueCharacter } from '../../shared/types'
+import type { BattleMode, CurrentRating, Match, OpponentLeagueCharacter } from '../../shared/types'
 import {
   battleLogUrl,
   cookieUrl,
@@ -240,14 +240,15 @@ export class ElectronBucklerSource implements MatchSource {
 
   private async fetchPage(
     shortId: string,
-    page: number
+    page: number,
+    mode: BattleMode = 'rank'
   ): Promise<{
     matches: Match[]
     legitimateEmpty: boolean
     totalPages: number | null
     playerName: string | null
   }> {
-    const data = await this.fetchDocument(battleLogUrl(shortId, page))
+    const data = await this.fetchDocument(battleLogUrl(shortId, page, mode))
     const playerName = readPlayerName(data, shortId)
     if (playerName) this.playerNames.set(shortId, playerName)
     const parsed = parseBattleLogPage(data, shortId)
@@ -263,8 +264,8 @@ export class ElectronBucklerSource implements MatchSource {
     return this.playerNames.get(shortId) ?? null
   }
 
-  async fetchMatches(shortId: string, page = 1): Promise<MatchFetchResult> {
-    const { matches, legitimateEmpty } = await this.fetchPage(shortId, page)
+  async fetchMatches(shortId: string, page = 1, mode: BattleMode = 'rank'): Promise<MatchFetchResult> {
+    const { matches, legitimateEmpty } = await this.fetchPage(shortId, page, mode)
     return { matches, legitimateEmpty }
   }
 
@@ -445,14 +446,14 @@ export class ElectronBucklerSource implements MatchSource {
     return parseOpponentLeagueInfo(data)
   }
 
-  async fetchAllMatches(shortId: string): Promise<MatchFetchResult> {
+  async fetchAllMatches(shortId: string, mode: BattleMode = 'rank'): Promise<MatchFetchResult> {
     const all = new Map<string, Match>()
     const seen = new Set<string>()
     let totalPages: number | null = null
     let legitimateEmpty = false
 
     for (let page = 1; page <= MAX_BACKFILL_PAGES; page += 1) {
-      const result = await this.fetchPage(shortId, page)
+      const result = await this.fetchPage(shortId, page, mode)
       if (result.totalPages !== null && result.totalPages > 0) {
         totalPages = result.totalPages
       }

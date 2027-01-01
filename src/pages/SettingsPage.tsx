@@ -36,6 +36,8 @@ export function SettingsPage() {
   const [cfn, setCfn] = useState('')
   const [nickname, setNickname] = useState('')
   const [intervalMs, setIntervalMs] = useState('20000')
+  const [syncCasual, setSyncCasual] = useState(false)
+  const [syncCustom, setSyncCustom] = useState(false)
   const [chartMode, setChartMode] = useState<ChartMode>('mini')
   const [alwaysOnTop, setAlwaysOnTop] = useState(true)
   const [opacity, setOpacity] = useState(1)
@@ -82,6 +84,13 @@ export function SettingsPage() {
   useEffect(() => {
     void window.api.getSetting('syncIntervalMs').then((value) => {
       if (value) setIntervalMs(value)
+    })
+    void Promise.all([
+      window.api.getSetting('syncCasual'),
+      window.api.getSetting('syncCustom')
+    ]).then(([casualValue, customValue]) => {
+      setSyncCasual(casualValue === '1')
+      setSyncCustom(customValue === '1')
     })
     void Promise.all([
       window.api.getSetting('chartMode'),
@@ -279,6 +288,39 @@ export function SettingsPage() {
             </button>
           </div>
           <span className="muted small">允许范围 15000–120000 ms</span>
+          <div className="check-group">
+            <label className="check-row">
+              <input type="checkbox" checked disabled />
+              <span>排位（始终同步）</span>
+            </label>
+            <label className="check-row">
+              <input
+                type="checkbox"
+                checked={syncCasual}
+                onChange={(event) => {
+                  const value = event.target.checked
+                  setSyncCasual(value)
+                  void window.api.setSetting('syncCasual', value ? '1' : '0')
+                }}
+              />
+              <span>同步休闲对局（每 5 分钟最多检查一次）</span>
+            </label>
+            <label className="check-row">
+              <input
+                type="checkbox"
+                checked={syncCustom}
+                onChange={(event) => {
+                  const value = event.target.checked
+                  setSyncCustom(value)
+                  void window.api.setSetting('syncCustom', value ? '1' : '0')
+                }}
+              />
+              <span>同步自定义房间对局（每 5 分钟最多检查一次）</span>
+            </label>
+          </div>
+          <span className="muted small">
+            多模式为按需开启；开启后会增加 Buckler 请求数量。
+          </span>
         </section>
 
         <section className="card">
