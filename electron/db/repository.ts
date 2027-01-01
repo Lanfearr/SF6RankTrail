@@ -866,10 +866,22 @@ export class Repository {
     return rows.map((row) => this.toSessionSummary(row))
   }
 
-  listSessionHistory(shortId: string, limit = 100): SessionHistoryEntry[] {
-    const rows = this.db
-      .prepare('SELECT * FROM sessions WHERE short_id = ? ORDER BY started_at DESC LIMIT ?')
-      .all(shortId, Math.max(1, limit)) as unknown as SessionRow[]
+  listSessionHistory(
+    shortId: string,
+    limit = 100,
+    character: string | null = null
+  ): SessionHistoryEntry[] {
+    const rows = character
+      ? (this.db
+          .prepare(
+            `SELECT * FROM sessions
+             WHERE short_id = ? AND character = ?
+             ORDER BY started_at DESC LIMIT ?`
+          )
+          .all(shortId, character, Math.max(1, limit)) as unknown as SessionRow[])
+      : (this.db
+          .prepare('SELECT * FROM sessions WHERE short_id = ? ORDER BY started_at DESC LIMIT ?')
+          .all(shortId, Math.max(1, limit)) as unknown as SessionRow[])
     return rows.map((row) => this.toSessionSummary(row))
   }
 

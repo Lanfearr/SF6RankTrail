@@ -898,8 +898,10 @@ function registerIpc(): void {
 
   ipcMain.handle('stats:seasons', async (_event, shortId: string) => repo.getSeasonReport(shortId))
 
-  ipcMain.handle('sessions:history', async (_event, shortId: string, limit?: number) =>
-    repo.listSessionHistory(shortId, limit)
+  ipcMain.handle(
+    'sessions:history',
+    async (_event, shortId: string, limit?: number, character?: string | null) =>
+      repo.listSessionHistory(shortId, limit, character ?? null)
   )
 
   ipcMain.handle(

@@ -337,6 +337,20 @@ assert.deepEqual(
   charHistory.map((row) => row.matches),
   [1, 1, 2]
 )
+const ryuHistory = repo.listSessionHistory('CHARS', 120, 'Ryu')
+assert.equal(ryuHistory.length, 2)
+assert.deepEqual(
+  ryuHistory.map((row) => row.character),
+  ['Ryu', 'Ryu']
+)
+assert.deepEqual(
+  ryuHistory.map((row) => row.matches),
+  [1, 2]
+)
+const kenHistory = repo.listSessionHistory('CHARS', 120, 'Ken')
+assert.equal(kenHistory.length, 1)
+assert.equal(kenHistory[0]?.character, 'Ken')
+assert.equal(kenHistory[0]?.matches, 1)
 
 repo.upsertPlayer({ shortId: 'MANUALCHAR', cfn: 'ManualChar' })
 const manualBase = Date.now() - 60_000

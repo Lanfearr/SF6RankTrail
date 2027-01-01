@@ -28,6 +28,8 @@ const formatDuration = (row: SessionHistoryEntry): string => {
 export function SessionsPage({ shortId, lastEvent }: Props) {
   const refresh = useAppStore((state) => state.refresh)
   const [rows, setRows] = useState<SessionHistoryEntry[]>([])
+  const [characters, setCharacters] = useState<string[]>([])
+  const [character, setCharacter] = useState('all')
   const [loading, setLoading] = useState(false)
   const [idleHours, setIdleHours] = useState('3')
   const [idleSaving, setIdleSaving] = useState(false)
@@ -42,6 +44,24 @@ export function SessionsPage({ shortId, lastEvent }: Props) {
   }, [])
 
   useEffect(() => {
+    setCharacter('all')
+  }, [shortId])
+
+  useEffect(() => {
+    if (!shortId) {
+      setCharacters([])
+      return
+    }
+    let cancelled = false
+    void window.api.characterStats(shortId).then((stats) => {
+      if (!cancelled) setCharacters(stats.map((entry) => entry.character))
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [shortId, lastEvent])
+
+  useEffect(() => {
     if (!shortId) {
       setRows([])
       return
@@ -49,7 +69,7 @@ export function SessionsPage({ shortId, lastEvent }: Props) {
     let cancelled = false
     setLoading(true)
     void window.api
-      .sessionHistory(shortId, 120)
+      .sessionHistory(shortId, 120, character === 'all' ? null : character)
       .then((history) => {
         if (!cancelled) setRows(history)
       })
@@ -59,7 +79,7 @@ export function SessionsPage({ shortId, lastEvent }: Props) {
     return () => {
       cancelled = true
     }
-  }, [shortId, lastEvent, reloadKey])
+  }, [shortId, lastEvent, reloadKey, character])
 
   const applyIdleHours = async (): Promise<void> => {
     const hours = Number(idleHours)
@@ -96,6 +116,22 @@ export function SessionsPage({ shortId, lastEvent }: Props) {
         actions={
           <>
             <label className="date-field">
+              角色
+              <select
+                className="select"
+                value={character}
+                onChange={(event) => setCharacter(event.target.value)}
+                aria-label="按角色筛选会话"
+              >
+                <option value="all">全部角色</option>
+                {characters.map((name) => (
+                  <option key={name} value={name}>
+                    {name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="date-field">
               自动重置
               <input
                 className="input compact"
@@ -125,7 +161,14 @@ export function SessionsPage({ shortId, lastEvent }: Props) {
       ) : loading ? (
         <LoadingBlock />
       ) : rows.length === 0 ? (
-        <EmptyState title="暂无会话历史" detail="同步对局后会在这里生成会话记录。" />
+        <EmptyState
+          title={character === 'all' ? '暂无会话历史' : '该角色暂无会话历史'}
+          detail={
+            character === 'all'
+              ? '同步对局后会在这里生成会话记录。'
+              : `${character} 暂无会话历史，切换其他角色查看。`
+          }
+        />
       ) : (
         <>
           <div className="stat-grid three">

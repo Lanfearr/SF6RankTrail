@@ -23,7 +23,8 @@ const api: IpcApi = {
   dashboardList: () => ipcRenderer.invoke('dashboard:list'),
   characterStats: (shortId) => ipcRenderer.invoke('stats:characters', shortId),
   seasonReport: (shortId) => ipcRenderer.invoke('stats:seasons', shortId),
-  sessionHistory: (shortId, limit) => ipcRenderer.invoke('sessions:history', shortId, limit),
+  sessionHistory: (shortId, limit, character) =>
+    ipcRenderer.invoke('sessions:history', shortId, limit, character),
   matchupStats: (shortId, mode) => ipcRenderer.invoke('stats:matchups', shortId, mode),
   rivalStats: (shortId, limit, mode) =>
     ipcRenderer.invoke('stats:rivals', shortId, limit, mode),
