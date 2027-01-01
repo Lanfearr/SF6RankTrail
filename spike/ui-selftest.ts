@@ -422,9 +422,16 @@ const main = async (): Promise<void> => {
 
     await window.click('.nav-item:has-text("会话历史")')
     await window.waitForSelector('.session-table .stats-table-row', { timeout: 5_000 })
-    assert.equal(await window.locator('.session-table .stats-table-row').count(), 1)
-    assert.equal(await window.locator('.session-table .stats-table-head span').count(), 8)
-    assert.equal(await window.locator('.session-table .stats-table-row span').count(), 8)
+    assert.equal(await window.locator('.session-table .stats-table-row').count(), 5)
+    assert.equal(await window.locator('.session-table .stats-table-head span').count(), 9)
+    assert.equal(
+      await window
+        .locator('.session-table .stats-table-row')
+        .first()
+        .locator(':scope > span')
+        .count(),
+      9
+    )
     assert.ok(
       (await window.textContent('.session-table .stats-table-head'))?.includes('LP 范围')
     )
@@ -587,7 +594,7 @@ const main = async (): Promise<void> => {
       undefined,
       { timeout: 5_000 }
     )
-    assert.equal(await chart.textContent('.delta'), '本会话 +35 MR')
+    assert.equal(await chart.textContent('.delta'), '本会话 +20 MR')
 
     await chart.click('.rating-tabs button:has-text("LP")')
     await chart.waitForFunction(
@@ -595,7 +602,7 @@ const main = async (): Promise<void> => {
       undefined,
       { timeout: 5_000 }
     )
-    assert.equal(await chart.textContent('.delta'), '本会话 +100 LP')
+    assert.equal(await chart.textContent('.delta'), '本会话 +50 LP')
 
     await chart.click('button:has-text("Pro")')
     await chart.waitForSelector('.pro', { timeout: 5_000 })
@@ -609,7 +616,7 @@ const main = async (): Promise<void> => {
       true
     )
 
-    assert.equal(await chart.textContent('.session-gain'), '+35')
+    assert.equal(await chart.textContent('.session-gain'), '+20')
     assert.equal(await chart.textContent('.session-kind'), 'MR')
     assert.equal(await chart.textContent('.session-label'), '本次会话净上分')
     await chart.waitForFunction(
@@ -683,14 +690,14 @@ const main = async (): Promise<void> => {
 
     await chart.click('.toolbar .pills button:has-text("LP")')
     await chart.waitForFunction(
-      () => document.querySelector('.session-gain')?.textContent === '+100',
+      () => document.querySelector('.session-gain')?.textContent === '+50',
       undefined,
       { timeout: 5_000 }
     )
     assert.equal(await chart.textContent('.session-kind'), 'LP')
     await chart.click('.toolbar .pills button:has-text("MR")')
     await chart.waitForFunction(
-      () => document.querySelector('.session-gain')?.textContent === '+35',
+      () => document.querySelector('.session-gain')?.textContent === '+20',
       undefined,
       { timeout: 5_000 }
     )

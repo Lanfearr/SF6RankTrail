@@ -1,4 +1,5 @@
 export type MatchResult = 'win' | 'loss' | 'draw'
+export type BattleMode = 'rank' | 'casual' | 'custom' | 'hub' | 'tournament' | 'unknown'
 export type RatingKind = 'LP' | 'MR'
 export type RatingSource = 'battlelog' | 'snapshot' | 'manual'
 export type SyncState = 'idle' | 'syncing' | 'error'
@@ -278,6 +279,70 @@ export interface OpponentLeagueCharacter {
   character: string
   mr: number | null
   lp: number | null
+}
+
+export interface BattleLogModeEntry {
+  replayId: string
+  mode: BattleMode
+  battleType: number | null
+  battleTypeName: string | null
+  battleSubType: number | null
+  battleSubTypeName: string | null
+  inputType: number | null
+  inputTypeName: string | null
+  roundResults: {
+    my: number[]
+    opp: number[]
+  }
+}
+
+export interface PlayDataTimeEntry {
+  contentType: number | null
+  name: string
+  seconds: number
+}
+
+export interface PlayDataLeagueCharacter {
+  character: string
+  isPlayed: boolean
+  mr: number | null
+  lp: number | null
+  leagueRank: number | null
+  masterLeague: number | null
+  masterRatingRanking: number | null
+}
+
+export interface PlayDataPlayPoint {
+  character: string
+  battleHub: number
+  fightingGround: number
+  worldTour: number
+}
+
+export interface PlayDataWinRate {
+  character: string
+  battles: number
+  wins: number
+  winRate: number
+}
+
+export interface PlayDataMatchup {
+  myCharacter: string
+  rivalCharacter: string
+  battles: number
+  wins: number
+  winRate: number
+}
+
+export interface PlayerPlayData {
+  currentSeasonId: number | null
+  seasonIds: number[]
+  playTimes: PlayDataTimeEntry[]
+  achievements: OpponentFightAchievements | null
+  leagueCharacters: PlayDataLeagueCharacter[]
+  playPoints: PlayDataPlayPoint[]
+  winRates: PlayDataWinRate[]
+  matchups: PlayDataMatchup[]
 }
 
 export interface OpponentLeagueInfo {

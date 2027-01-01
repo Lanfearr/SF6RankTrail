@@ -1,9 +1,17 @@
 import type {
+  BattleLogModeEntry,
+  BattleMode,
   CurrentRating,
   Match,
   MatchResult,
   OpponentFightAchievements,
-  OpponentLeagueCharacter
+  OpponentLeagueCharacter,
+  PlayerPlayData,
+  PlayDataLeagueCharacter,
+  PlayDataMatchup,
+  PlayDataPlayPoint,
+  PlayDataTimeEntry,
+  PlayDataWinRate
 } from '../../shared/types'
 
 type Json = Record<string, unknown>
@@ -445,4 +453,206 @@ export function parseBattleLogPage(data: unknown, ownerShortId: string): BattleL
     matches,
     legitimateEmpty: matches.length === 0 && replayList !== null && replayList.length === 0
   }
+}
+
+const readRoundResults = (info: Json): number[] => {
+  const raw = pick(info, ['round_results', 'roundResults'])
+  if (!Array.isArray(raw)) return []
+  return raw.map((entry) => (typeof entry === 'number' ? entry : Number(entry))).filter(Number.isFinite)
+}
+
+export function battleModeFromType(type: number | null, typeName?: string | null): BattleMode {
+  const normalized = (typeName ?? '').toLowerCase()
+  if (normalized.includes('ranked')) return 'rank'
+  if (normalized.includes('casual')) return 'casual'
+  if (normalized.includes('custom')) return 'custom'
+  if (normalized.includes('battle hub') || normalized.includes('battlehub')) return 'hub'
+  if (normalized.includes('tournament') || normalized.includes('tounament')) return 'tournament'
+  if (type === 1) return 'rank'
+  if (type === 2) return 'casual'
+  if (type === 4) return 'custom'
+  return 'unknown'
+}
+
+/**
+ * Stage 0 discovery helper: reads mode / input type / raw round results while
+ * leaving the persistent Match model unchanged. Unknown or missing fields are
+ * kept as null / empty arrays for forward compatibility.
+ */
+export function parseBattleLogModeEntries(
+  data: unknown,
+  ownerShortId: string
+): BattleLogModeEntry[] {
+  const list = readReplayList(data) ?? findBattleLogArrays(data).flat()
+  const entries: BattleLogModeEntry[] = []
+  for (const raw of list) {
+    if (!isObject(raw)) continue
+    const replayId = asString(pick(raw, ['replay_id', 'replayId']))
+    if (!replayId) continue
+    const side1 = readSide(pick(raw, ['player1_info', 'player1Info', 'player1']))
+    const side2 = readSide(pick(raw, ['player2_info', 'player2Info', 'player2']))
+    if (!side1 || !side2) continue
+    const ownerIsP1 = side1.shortId === ownerShortId
+    const ownerIsP2 = side2.shortId === ownerShortId
+    const me = ownerIsP1 || !ownerIsP2 ? side1 : side2
+    const opp = me === side1 ? side2 : side1
+
+    const battleType = asNumber(pick(raw, ['replay_battle_type', 'replayBattleType']))
+    const battleTypeName = asString(
+      pick(raw, ['replay_battle_type_name', 'replayBattleTypeName'])
+    )
+    const battleSubType = asNumber(pick(raw, ['replay_battle_sub_type', 'replayBattleSubType']))
+    const battleSubTypeName = asString(
+      pick(raw, ['replay_battle_sub_type_name', 'replayBattleSubTypeName'])
+    )
+
+    entries.push({
+      replayId,
+      mode: battleModeFromType(battleType, battleTypeName),
+      battleType,
+      battleTypeName,
+      battleSubType,
+      battleSubTypeName,
+      inputType: asNumber(pick(me.raw, ['battle_input_type', 'battleInputType'])),
+      inputTypeName: asString(pick(me.raw, ['battle_input_type_name', 'battleInputTypeName'])),
+      roundResults: {
+        my: readRoundResults(me.raw),
+        opp: readRoundResults(opp.raw)
+      }
+    })
+  }
+  return entries
+}
+
+const positiveOrNull = (value: number | null): number | null =>
+  value !== null && value > 0 ? value : null
+
+/**
+ * Stage 0 discovery helper: parses the profile / Profile -> Play Data payload
+ * (base_info, battle_stats, character_league_infos, character_play_point_infos,
+ * character_win_rates, character_win_rates_by_rival_character).
+ */
+export function parsePlayData(data: unknown): PlayerPlayData {
+  const seasonInfo = parsePlayerSeasonInfo(data)
+  const props = isObject(data) && isObject(data.props) ? data.props : data
+  const pageProps = isObject(props) && isObject(props.pageProps) ? props.pageProps : props
+  const play = isObject(pageProps) && isObject(pageProps.play) ? pageProps.play : null
+  const result: PlayerPlayData = {
+    currentSeasonId: seasonInfo.currentSeasonId,
+    seasonIds: seasonInfo.seasonIds,
+    playTimes: [],
+    achievements: seasonInfo.achievements,
+    leagueCharacters: [],
+    playPoints: [],
+    winRates: [],
+    matchups: []
+  }
+  if (!play) return result
+
+  const baseInfo = isObject(play.base_info) ? play.base_info : null
+  const timeList = baseInfo ? pick(baseInfo, ['content_play_time_list', 'contentPlayTimeList']) : null
+  if (Array.isArray(timeList)) {
+    for (const raw of timeList) {
+      if (!isObject(raw)) continue
+      const name = asString(pick(raw, ['content_type_name', 'contentTypeName']))
+      const seconds = asNumber(pick(raw, ['play_time', 'playTime']))
+      if (!name || seconds === null) continue
+      const playTime: PlayDataTimeEntry = {
+        contentType: asNumber(pick(raw, ['content_type', 'contentType'])),
+        name,
+        seconds
+      }
+      result.playTimes.push(playTime)
+    }
+  }
+
+  const leagueInfos = pick(play, ['character_league_infos', 'characterLeagueInfos'])
+  if (Array.isArray(leagueInfos)) {
+    for (const raw of leagueInfos) {
+      if (!isObject(raw)) continue
+      const character = asString(pick(raw, ['character_name', 'characterName']))
+      if (!character) continue
+      const league = isObject(raw.league_info) ? raw.league_info : {}
+      const leagueInfo: PlayDataLeagueCharacter = {
+        character,
+        isPlayed: raw.is_played === true || raw.isPlayed === true,
+        mr: positiveOrNull(asNumber(pick(league, ['master_rating', 'masterRating']))),
+        lp: positiveOrNull(asNumber(pick(league, ['league_point', 'leaguePoint']))),
+        leagueRank: positiveOrNull(asNumber(pick(league, ['league_rank', 'leagueRank']))),
+        masterLeague: positiveOrNull(asNumber(pick(league, ['master_league', 'masterLeague']))),
+        masterRatingRanking: positiveOrNull(
+          asNumber(pick(league, ['master_rating_ranking', 'masterRatingRanking']))
+        )
+      }
+      result.leagueCharacters.push(leagueInfo)
+    }
+  }
+
+  const playPoints = pick(play, ['character_play_point_infos', 'characterPlayPointInfos'])
+  if (Array.isArray(playPoints)) {
+    for (const raw of playPoints) {
+      if (!isObject(raw)) continue
+      const character = asString(pick(raw, ['character_name', 'characterName']))
+      const points = isObject(raw.play_point) ? raw.play_point : null
+      if (!character || !points) continue
+      const playPoint: PlayDataPlayPoint = {
+        character,
+        battleHub: asNumber(pick(points, ['battle_hub', 'battleHub'])) ?? 0,
+        fightingGround: asNumber(pick(points, ['fighting_ground', 'fightingGround'])) ?? 0,
+        worldTour: asNumber(pick(points, ['world_tour', 'worldTour'])) ?? 0
+      }
+      result.playPoints.push(playPoint)
+    }
+  }
+
+  const winRates = pick(play, ['character_win_rates', 'characterWinRates'])
+  if (Array.isArray(winRates)) {
+    for (const raw of winRates) {
+      if (!isObject(raw)) continue
+      const character = asString(pick(raw, ['character_name', 'characterName']))
+      if (!character) continue
+      const battles = asNumber(pick(raw, ['battle_count', 'battleCount'])) ?? 0
+      const wins = asNumber(pick(raw, ['win_count', 'winCount'])) ?? 0
+      const winRate: PlayDataWinRate = {
+        character,
+        battles,
+        wins,
+        winRate: battles > 0 ? wins / battles : 0
+      }
+      result.winRates.push(winRate)
+    }
+  }
+
+  const matchupList = pick(play, [
+    'character_win_rates_by_rival_character',
+    'characterWinRatesByRivalCharacter'
+  ])
+  if (Array.isArray(matchupList)) {
+    for (const raw of matchupList) {
+      if (!isObject(raw)) continue
+      const myCharacter = asString(pick(raw, ['character_name', 'characterName']))
+      const rivals = pick(raw, ['rival_character_win_rates', 'rivalCharacterWinRates'])
+      if (!myCharacter || !Array.isArray(rivals)) continue
+      for (const rival of rivals) {
+        if (!isObject(rival)) continue
+        const rivalCharacter = asString(
+          pick(rival, ['rival_character_name', 'rivalCharacterName'])
+        )
+        if (!rivalCharacter) continue
+        const battles = asNumber(pick(rival, ['battle_count', 'battleCount'])) ?? 0
+        const wins = asNumber(pick(rival, ['win_count', 'winCount'])) ?? 0
+        if (battles <= 0) continue
+        const matchup: PlayDataMatchup = {
+          myCharacter,
+          rivalCharacter,
+          battles,
+          wins,
+          winRate: wins / battles
+        }
+        result.matchups.push(matchup)
+      }
+    }
+  }
+
+  return result
 }
