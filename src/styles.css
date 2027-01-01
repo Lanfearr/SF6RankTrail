@@ -1189,6 +1189,9 @@ button.chart-icon:focus-visible {
   border: 1px solid rgba(255, 255, 255, 0.08);
   border-radius: 12px;
   background: #17171f;
+  position: sticky;
+  top: 0;
+  z-index: 10;
 }
 
 .date-field {
@@ -1264,6 +1267,41 @@ button.chart-icon:focus-visible {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.match-pair-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.match-pair-lines > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mode-badge {
+  margin-left: auto;
+  flex: 0 0 auto;
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.05);
+  color: #a1a1aa;
+  font-size: 11px;
+}
+
+.favorite-star {
+  color: #facc15;
+}
+
+.match-table-head {
+  position: sticky;
+  top: 64px;
+  z-index: 5;
 }
 
 .pagination {

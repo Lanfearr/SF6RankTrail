@@ -1,7 +1,7 @@
 # SF6RankTrail 开发文档
 
 > 实时显示《街头霸王6》LP/MR 分数变化趋势的桌面应用
-> 版本：v1.8.3（技术栈已锁定）
+> 版本：v1.8.4（技术栈已锁定）
 > 状态：开发文档
 
 ---
@@ -558,7 +558,7 @@ npm run spike:m0 -- --short-id <Buckler_ID> --channel chrome --dump
 | 2026-12-31 | 会话角色区分 | 版本升至 1.7.0；会话按空闲时间与角色切换切分，手动会话换角色时重置；会话历史新增角色列（头像 + 名称 + 固定角色色与左侧色条）；数据库版本升至 2 并备份后重建全部会话；自测覆盖角色切换切分与手动会话重置 |
 | 2026-12-31 | 空战报误报修复 | 版本升至 1.7.1；拆分 `parseBattleLogPage` 识别 `replay_list` 明确为空数的合法空战报页，抓取结果携带 `legitimateEmpty` 元信息；完整扫描和增量同步对合法空页不再计零对局、不再触发数据源改版警告，缺失 `replay_list` 或非空但解析为 0 时仍按异常处理；自测覆盖合法空页与异常空页 |
 | 2027-01-02 | 历史最高段位口径修复 | 版本升至 1.7.2；`历史最高` 模式 LP 继续使用 `leagueinfo(-1, peak:true)`，MR 改为遍历玩家全部赛季调用 `highest/master_rating_info` 逐角色取峰值后合并，丢弃 `leagueinfo(-1)` 返回的当前赛季 MR；逐赛季请求限制 2 并发并间隔节流，容忍个别赛季失败并在结果中提示不完整；主进程沿用 10 分钟缓存，当前账号与对手详情表格标明历史最高 MR/LP 口径并更新解析与合并自测 |
-| 2027-01-02 | 阶段 0：数据源确认与解析基线 | 版本升至 1.8.3；新增 `spike/discover-modes.cjs` 只读探测脚本（保存在 `spike/out/`，不提交敏感样本），确认排位/休闲/自定义/战斗大堂/锦标赛路由与 Play Data 字段；新增 `parseBattleLogModeEntries`、`parsePlayData`、`battleModeFromType` 及 `spike:discoverytest` 脱敏解析测试；修复 `spike/ui-selftest.ts` 旧断言（会话行数 1→5、列数 8→9，以及按角色拆分会话后的会话净上分 +35 MR/+100 LP → +20 MR/+50 LP）；确认 Buckler 网页无 Replay 详情/帧数据接口，路线文档更新阶段 0 结论与 Replay 5A/5B 决策 |
+| 2027-01-02 | 阶段 0：数据源确认与解析基线 | 版本升至 1.8.4；新增 `spike/discover-modes.cjs` 只读探测脚本（保存在 `spike/out/`，不提交敏感样本），确认排位/休闲/自定义/战斗大堂/锦标赛路由与 Play Data 字段；新增 `parseBattleLogModeEntries`、`parsePlayData`、`battleModeFromType` 及 `spike:discoverytest` 脱敏解析测试；修复 `spike/ui-selftest.ts` 旧断言（会话行数 1→5、列数 8→9，以及按角色拆分会话后的会话净上分 +35 MR/+100 LP → +20 MR/+50 LP）；确认 Buckler 网页无 Replay 详情/帧数据接口，路线文档更新阶段 0 结论与 Replay 5A/5B 决策 |
 
 ---
 
