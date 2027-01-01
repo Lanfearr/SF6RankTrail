@@ -41,6 +41,7 @@ export function AccountBucklerCard({ shortId }: Props) {
     const requestId = ++requestRef.current
     setLoading(true)
     setError(null)
+    setLeague(null)
     try {
       const data = await window.api.opponentLeagueInfo(shortId, seasonId, force)
       if (requestId !== requestRef.current) return
@@ -87,6 +88,8 @@ export function AccountBucklerCard({ shortId }: Props) {
     setError(null)
     void window.api.openBucklerProfile(shortId).catch((err) => setError(message(err)))
   }
+
+  const historical = selectedSeason === -1
 
   return (
     <section className="card opponent-card account-buckler-card">
@@ -155,13 +158,28 @@ export function AccountBucklerCard({ shortId }: Props) {
               刷新
             </button>
           </div>
+          {historical && (
+            <p className="muted small">
+              历史最高口径：MR 取各赛季最高 MR 的最大值，LP 取 Buckler 历史最高 LP；需逐赛季查询，首次较慢。
+            </p>
+          )}
 
-          {loading && <LoadingBlock label="查询 Buckler 段位…" />}
+          {loading && (
+            <LoadingBlock
+              label={historical ? '查询历史最高段位（逐赛季）…' : '查询 Buckler 段位…'}
+            />
+          )}
+          {!loading && league?.warning && <p className="opponent-warning">{league.warning}</p>}
           {!loading && league && league.characters.length > 0 && (
-            <BucklerLeagueTable characters={league.characters} />
+            <BucklerLeagueTable
+              characters={league.characters}
+              scope={league.seasonId === -1 ? 'historical' : 'season'}
+            />
           )}
           {!loading && league && league.characters.length === 0 && (
-            <p className="muted">该赛季没有可用的段位数据。</p>
+            <p className="muted">
+              {league.seasonId === -1 ? '没有可用的历史最高段位数据。' : '该赛季没有可用的段位数据。'}
+            </p>
           )}
           {!loading && !league && !error && (
             <p className="muted">选择赛季后可查询该账号的公开段位数据。</p>

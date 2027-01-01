@@ -9,14 +9,17 @@ import {
 
 interface Props {
   characters: OpponentLeagueCharacter[]
+  scope?: 'season' | 'historical'
 }
 
 const number = (value: number | null): string =>
   value === null ? '—' : value.toLocaleString()
 
-export function BucklerLeagueTable({ characters }: Props) {
+export function BucklerLeagueTable({ characters, scope = 'season' }: Props) {
   const [sort, setSort] = useState<BucklerLeagueSort>(DEFAULT_BUCKLER_LEAGUE_SORT)
   const rows = useMemo(() => sortBucklerCharacters(characters, sort), [characters, sort])
+  const mrLabel = scope === 'historical' ? '历史最高 MR' : 'MR'
+  const lpLabel = scope === 'historical' ? '历史最高 LP' : 'LP'
 
   const toggleSort = (key: BucklerLeagueSortKey): void => {
     setSort((current) =>
@@ -50,10 +53,10 @@ export function BucklerLeagueTable({ characters }: Props) {
           {sortHeader('character', '角色')}
         </span>
         <span role="columnheader" aria-sort={ariaSort('mr')}>
-          {sortHeader('mr', 'MR')}
+          {sortHeader('mr', mrLabel)}
         </span>
         <span role="columnheader" aria-sort={ariaSort('lp')}>
-          {sortHeader('lp', 'LP')}
+          {sortHeader('lp', lpLabel)}
         </span>
       </div>
       {rows.map((character) => (

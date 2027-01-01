@@ -11,6 +11,7 @@ import {
 } from './auth'
 import type { MatchFetchResult, MatchSource } from './fetcher'
 import {
+  mergeHistoricalLeagueCharacters,
   parseBattleLogPage,
   parseCurrentRatings,
   parseOpponentLeagueInfo,
@@ -25,6 +26,12 @@ const PARTITION = 'persist:sf6-buckler'
 const MAX_BACKFILL_PAGES = 200
 const PAGE_DELAY_MS = 600
 const MAX_ATTEMPTS = 3
+const LEAGUE_INFO_URL =
+  'https://www.streetfighter.com/6/buckler/api/profile/play/act/leagueinfo'
+const HIGHEST_MR_URL =
+  'https://www.streetfighter.com/6/buckler/api/profile/play/act/highest/master_rating_info'
+const HISTORICAL_SEASON_CONCURRENCY = 2
+const HISTORICAL_SEASON_DELAY_MS = 250
 
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
 
@@ -66,6 +73,11 @@ const resolveBucklerLocale = (language: string): string => {
   }
   const base = normalized.split('-')[0] ?? ''
   return BUCKLER_LOCALES.has(base) ? base : 'en'
+}
+
+const isFatalBucklerError = (error: unknown): boolean => {
+  const message = error instanceof Error ? error.message : String(error)
+  return /重新登录|登录已过期|登录态/.test(message)
 }
 
 const buildHeaders = (state: SavedSessionState): Record<string, string> => {
@@ -270,18 +282,13 @@ export class ElectronBucklerSource implements MatchSource {
     return parsePlayerSeasonInfo(data)
   }
 
-  async fetchOpponentLeagueInfo(
+  private async postBucklerJson(
+    url: string,
+    state: SavedSessionState,
     shortId: string,
-    seasonId: number
-  ): Promise<OpponentLeagueCharacter[]> {
-    const state = await this.ensureSession()
-    const url = 'https://www.streetfighter.com/6/buckler/api/profile/play/act/leagueinfo'
-    const body = JSON.stringify({
-      targetShortId: /^\d+$/.test(shortId) ? Number(shortId) : shortId,
-      targetSeasonId: seasonId,
-      locale: resolveBucklerLocale(state.language || 'en'),
-      peak: seasonId === -1
-    })
+    payload: Record<string, unknown>
+  ): Promise<unknown> {
+    const body = JSON.stringify(payload)
 
     for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt += 1) {
       let response: Response
@@ -324,15 +331,118 @@ export class ElectronBucklerSource implements MatchSource {
       ) {
         throw new Error('Cloudflare 人机验证拦截，请重新登录')
       }
-      if (!text.trim()) return []
+      if (!text.trim()) return null
       try {
-        return parseOpponentLeagueInfo(JSON.parse(text) as unknown)
+        return JSON.parse(text) as unknown
       } catch {
         throw new Error('Buckler 返回了非 JSON 数据，请重新登录或稍后重试')
       }
     }
 
     throw new Error('Buckler 请求失败')
+  }
+
+  private leaguePayload(
+    shortId: string,
+    state: SavedSessionState,
+    seasonId: number,
+    peak: boolean
+  ): Record<string, unknown> {
+    return {
+      targetShortId: /^\d+$/.test(shortId) ? Number(shortId) : shortId,
+      targetSeasonId: seasonId,
+      locale: resolveBucklerLocale(state.language || 'en'),
+      peak
+    }
+  }
+
+  async fetchOpponentHistoricalLeagueInfo(shortId: string): Promise<{
+    characters: OpponentLeagueCharacter[]
+    failedSeasonIds: number[]
+  }> {
+    const state = await this.ensureSession()
+    const [historicalLpRaw, seasonInfo] = await Promise.all([
+      this.postBucklerJson(
+        LEAGUE_INFO_URL,
+        state,
+        shortId,
+        this.leaguePayload(shortId, state, -1, true)
+      ),
+      this.fetchOpponentSeasons(shortId)
+    ])
+    const historicalLp = parseOpponentLeagueInfo(historicalLpRaw)
+
+    const seasonIdSet = new Set<number>(seasonInfo.seasonIds)
+    if (seasonInfo.currentSeasonId !== null) seasonIdSet.add(seasonInfo.currentSeasonId)
+    const seasonIds = [...seasonIdSet].sort((a, b) => b - a)
+
+    const seasonPeaks: OpponentLeagueCharacter[][] = []
+    const failedSeasonIds: number[] = []
+    let firstError: unknown = null
+
+    for (let index = 0; index < seasonIds.length; index += HISTORICAL_SEASON_CONCURRENCY) {
+      const batch = seasonIds.slice(index, index + HISTORICAL_SEASON_CONCURRENCY)
+      const settled = await Promise.allSettled(
+        batch.map(async (seasonId) => {
+          const data = await this.postBucklerJson(
+            HIGHEST_MR_URL,
+            state,
+            shortId,
+            this.leaguePayload(shortId, state, seasonId, false)
+          )
+          return parseOpponentLeagueInfo(data, { includeUnplayed: true })
+        })
+      )
+
+      let fatalError: unknown = null
+      settled.forEach((result, batchIndex) => {
+        const seasonId = batch[batchIndex]
+        if (result.status === 'fulfilled') {
+          seasonPeaks.push(result.value)
+          return
+        }
+        const reason = result.reason
+        if (isFatalBucklerError(reason)) {
+          fatalError ??= reason
+          return
+        }
+        firstError ??= reason
+        if (seasonId !== undefined) failedSeasonIds.push(seasonId)
+      })
+      if (fatalError) throw fatalError
+      if (index + HISTORICAL_SEASON_CONCURRENCY < seasonIds.length) {
+        await sleep(HISTORICAL_SEASON_DELAY_MS)
+      }
+    }
+
+    if (seasonIds.length > 0 && failedSeasonIds.length === seasonIds.length) {
+      const detail = firstError instanceof Error ? firstError.message : String(firstError)
+      throw new Error(`历史最高 MR 查询失败：${detail}`)
+    }
+
+    return {
+      characters: mergeHistoricalLeagueCharacters(historicalLp, seasonPeaks),
+      failedSeasonIds
+    }
+  }
+
+  async fetchOpponentLeagueInfo(
+    shortId: string,
+    seasonId: number
+  ): Promise<OpponentLeagueCharacter[]> {
+    if (seasonId === -1) {
+      const result = await this.fetchOpponentHistoricalLeagueInfo(shortId)
+      return result.characters
+    }
+
+    const state = await this.ensureSession()
+    const data = await this.postBucklerJson(
+      LEAGUE_INFO_URL,
+      state,
+      shortId,
+      this.leaguePayload(shortId, state, seasonId, false)
+    )
+    return parseOpponentLeagueInfo(data)
   }
 
   async fetchAllMatches(shortId: string): Promise<MatchFetchResult> {

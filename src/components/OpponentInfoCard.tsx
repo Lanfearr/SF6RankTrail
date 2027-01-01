@@ -183,6 +183,7 @@ export function OpponentInfoCard({ shortId, opponentId, opponentName = null }: P
     if (!opponentId) return
     setQueryLoading(true)
     setQueryError(null)
+    setLeague(null)
     try {
       const data = await window.api.opponentLeagueInfo(opponentId, seasonId, force)
       setLeague(data)
@@ -218,6 +219,8 @@ export function OpponentInfoCard({ shortId, opponentId, opponentName = null }: P
     setSelectedSeason(seasonId)
     void queryLeague(seasonId, false)
   }
+
+  const historical = selectedSeason === -1
 
   return (
     <section className="card opponent-card">
@@ -354,14 +357,33 @@ export function OpponentInfoCard({ shortId, opponentId, opponentName = null }: P
               刷新
             </button>
           </div>
+          {historical && (
+            <p className="muted small">
+              历史最高口径：MR 取各赛季最高 MR 的最大值，LP 取 Buckler 历史最高 LP；需逐赛季查询，首次较慢。
+            </p>
+          )}
 
           {queryError && <p className="opponent-error">{queryError}</p>}
-          {queryLoading && <LoadingBlock label="查询 Buckler 段位…" />}
+          {queryLoading && (
+            <LoadingBlock
+              label={historical ? '查询历史最高段位（逐赛季）…' : '查询 Buckler 段位…'}
+            />
+          )}
+          {!queryLoading && league?.warning && (
+            <p className="opponent-warning">{league.warning}</p>
+          )}
           {!queryLoading && league && league.characters.length > 0 && (
-            <BucklerLeagueTable characters={league.characters} />
+            <BucklerLeagueTable
+              characters={league.characters}
+              scope={league.seasonId === -1 ? 'historical' : 'season'}
+            />
           )}
           {!queryLoading && league && league.characters.length === 0 && (
-            <p className="muted">该赛季没有可用的段位数据。</p>
+            <p className="muted">
+              {league.seasonId === -1
+                ? '没有可用的历史最高段位数据。'
+                : '该赛季没有可用的段位数据。'}
+            </p>
           )}
           {!queryLoading && !league && (
             <p className="muted">选择赛季后可查询该对手的公开段位数据。</p>

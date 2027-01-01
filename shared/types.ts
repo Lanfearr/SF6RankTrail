@@ -286,6 +286,7 @@ export interface OpponentLeagueInfo {
   characters: OpponentLeagueCharacter[]
   fetchedAt: number
   cached: boolean
+  warning?: string | null
 }
 
 export interface CharacterStat {

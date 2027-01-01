@@ -11,10 +11,12 @@ import {
 } from '../electron/collector/auth'
 import {
   findBattleLogArrays,
+  mergeHistoricalLeagueCharacters,
   normalizeMatch,
   parseBattleLog,
   parseBattleLogPage,
   parseCurrentRatings,
+  parseOpponentLeagueInfo,
   readBattleLogPageInfo,
   readPlayerName
 } from '../electron/collector/parser'
@@ -199,6 +201,80 @@ const selfTest = (): void => {
   const missingReplayList = parseBattleLogPage({ props: { pageProps: {} } }, 'SELF')
   if (missingReplayList.legitimateEmpty) {
     throw new Error('self-test failed: missing replay_list is not a legitimate empty page')
+  }
+
+  const peakSeason14 = parseOpponentLeagueInfo(
+    {
+      response: {
+        character_league_infos: [
+          {
+            character_name: 'Cammy',
+            is_played: false,
+            league_info: { master_rating: 1800, league_point: 0 }
+          },
+          {
+            character_name: 'Ken',
+            is_played: true,
+            league_info: { master_rating: 1904, league_point: 0 }
+          },
+          {
+            character_name: 'Ryu',
+            is_played: true,
+            league_info: { master_rating: 0, league_point: 0 }
+          }
+        ]
+      }
+    },
+    { includeUnplayed: true }
+  )
+  if (peakSeason14.length !== 2 || peakSeason14[0]?.lp !== null) {
+    throw new Error(
+      `self-test failed: expected peak MR parser to keep unplayed MR rows with null LP, got ${JSON.stringify(peakSeason14)}`
+    )
+  }
+  const historicalLp = parseOpponentLeagueInfo({
+    response: {
+      character_league_infos: [
+        {
+          character_name: 'Cammy',
+          is_played: true,
+          league_info: { master_rating: 1706, league_point: 251191 }
+        },
+        {
+          character_name: 'Mai',
+          is_played: true,
+          league_info: { master_rating: 1483, league_point: 34126 }
+        }
+      ]
+    }
+  })
+  const historical = mergeHistoricalLeagueCharacters(historicalLp, [
+    [
+      { character: 'Cammy', mr: 1800, lp: null },
+      { character: 'Ken', mr: 1904, lp: null },
+      { character: 'Mai', mr: 1500, lp: null }
+    ],
+    [
+      { character: 'Cammy', mr: 1853, lp: null },
+      { character: 'Mai', mr: 1527, lp: null },
+      { character: 'JP', mr: 2100, lp: null }
+    ]
+  ])
+  const byCharacter = new Map(historical.map((row) => [row.character, row]))
+  if (
+    historical.length !== 4 ||
+    byCharacter.get('Cammy')?.mr !== 1853 ||
+    byCharacter.get('Cammy')?.lp !== 251191 ||
+    byCharacter.get('Mai')?.mr !== 1527 ||
+    byCharacter.get('Mai')?.lp !== 34126 ||
+    byCharacter.get('Ken')?.mr !== 1904 ||
+    byCharacter.get('Ken')?.lp !== null ||
+    byCharacter.get('JP')?.mr !== 2100 ||
+    byCharacter.get('JP')?.lp !== null
+  ) {
+    throw new Error(
+      `self-test failed: historical merge must max season MR and keep historical LP, got ${JSON.stringify(historical)}`
+    )
   }
   console.log('[self-test] parser OK:', JSON.stringify(match))
 }

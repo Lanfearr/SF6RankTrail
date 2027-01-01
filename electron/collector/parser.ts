@@ -244,7 +244,10 @@ export function parsePlayerSeasonInfo(data: unknown): PlayerSeasonInfo {
   return { currentSeasonId, seasonIds, achievements: parseFightAchievements(play) }
 }
 
-export function parseOpponentLeagueInfo(data: unknown): OpponentLeagueCharacter[] {
+export function parseOpponentLeagueInfo(
+  data: unknown,
+  options: { includeUnplayed?: boolean } = {}
+): OpponentLeagueCharacter[] {
   if (!isObject(data)) return []
   const response = isObject(data.response) ? data.response : data
   const infos =
@@ -254,7 +257,8 @@ export function parseOpponentLeagueInfo(data: unknown): OpponentLeagueCharacter[
 
   const characters: OpponentLeagueCharacter[] = []
   for (const info of infos) {
-    if (!isObject(info) || info.is_played === false) continue
+    if (!isObject(info)) continue
+    if (!options.includeUnplayed && info.is_played === false) continue
     const character = asString(pick(info, ['character_name', 'characterName']))
     const league = isObject(info.league_info) ? info.league_info : null
     if (!character || !league) continue
@@ -268,6 +272,36 @@ export function parseOpponentLeagueInfo(data: unknown): OpponentLeagueCharacter[
     })
   }
   return characters
+}
+
+/**
+ * 历史最高视图合并逻辑：
+ * - LP 来自 Buckler 历史最高接口
+ * - MR 来自逐赛季 highest/master_rating_info，每个角色取最大值
+ * - 历史最高接口返回的 MR 是当前赛季值，必须丢弃
+ */
+export function mergeHistoricalLeagueCharacters(
+  historical: OpponentLeagueCharacter[],
+  seasonPeaks: OpponentLeagueCharacter[][]
+): OpponentLeagueCharacter[] {
+  const merged = new Map<string, OpponentLeagueCharacter>()
+  for (const row of historical) {
+    merged.set(row.character, { character: row.character, mr: null, lp: row.lp })
+  }
+
+  for (const season of seasonPeaks) {
+    for (const row of season) {
+      if (row.mr === null || row.mr <= 0) continue
+      const existing = merged.get(row.character)
+      if (!existing) {
+        merged.set(row.character, { character: row.character, mr: row.mr, lp: null })
+        continue
+      }
+      if (existing.mr === null || row.mr > existing.mr) existing.mr = row.mr
+    }
+  }
+
+  return [...merged.values()].filter((row) => row.mr !== null || row.lp !== null)
 }
 
 export function findBattleLogArrays(data: unknown): unknown[][] {

@@ -1413,12 +1413,18 @@ button.chart-icon:focus-visible {
 
 .opponent-league-table .stats-table-head,
 .opponent-league-table .stats-table-row {
-  grid-template-columns: 1.4fr 0.8fr 0.8fr;
+  grid-template-columns: 1.2fr 1fr 1fr;
 }
 
 .opponent-error {
   margin: 0;
   color: #fca5a5;
+  font-size: 12px;
+}
+
+.opponent-warning {
+  margin: 0;
+  color: #fcd34d;
   font-size: 12px;
 }
 

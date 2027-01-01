@@ -18,6 +18,7 @@ import type {
   LoginResult,
   Match,
   MatchQuery,
+  OpponentLeagueCharacter,
   OpponentLeagueInfo,
   Player,
   PlayerInput,
@@ -724,16 +725,26 @@ function registerIpc(): void {
         return { ...cached, cached: true }
       }
 
-      const characters = await requireBucklerSource().fetchOpponentLeagueInfo(
-        opponentId,
-        seasonId
-      )
+      const buckler = requireBucklerSource()
+      let characters: OpponentLeagueCharacter[]
+      let warning: string | null = null
+      if (seasonId === -1) {
+        const result = await buckler.fetchOpponentHistoricalLeagueInfo(opponentId)
+        characters = result.characters
+        if (result.failedSeasonIds.length > 0) {
+          const failed = result.failedSeasonIds.map((id) => `S${id}`).join('、')
+          warning = `部分赛季（${failed}）的峰值 MR 查询失败，历史最高 MR 可能不完整。`
+        }
+      } else {
+        characters = await buckler.fetchOpponentLeagueInfo(opponentId, seasonId)
+      }
       const data: OpponentLeagueInfo = {
         opponentId,
         seasonId,
         characters,
         fetchedAt: Date.now(),
-        cached: false
+        cached: false,
+        warning
       }
       opponentLeagueCache.set(key, data)
       return data
