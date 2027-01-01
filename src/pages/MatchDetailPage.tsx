@@ -1,21 +1,31 @@
 import { useEffect, useMemo, useState } from 'react'
-import type { Match, RatingKind, RatingPoint } from '@shared/types'
+import type { Match, RatingKind, RatingPoint, TagStat } from '@shared/types'
 import { CharacterIcon } from '../components/CharacterIcon'
 import { OpponentInfoCard } from '../components/OpponentInfoCard'
 import { EmptyState, LoadingBlock, PageHeader } from '../components/Page'
+import { ReviewTagMenu } from '../components/ReviewTagMenu'
 import { formatDelta } from '../lib/format'
+import { modeLabel } from '../lib/modes'
 import { buildRatingDeltas } from '../lib/ratings'
 
 interface Props {
   shortId: string | null
   selectedMatch: Match | null
+  onOpenTag?: (tag: string) => void
+  onOpenOpponent?: (opponentId: string, opponentName: string | null) => void
 }
 
-export function MatchDetailPage({ shortId, selectedMatch }: Props) {
+const formatRounds = (values: number[]): string =>
+  values.length > 0 ? values.join(', ') : '—'
+
+export function MatchDetailPage({ shortId, selectedMatch, onOpenTag, onOpenOpponent }: Props) {
   const [matches, setMatches] = useState<Match[]>([])
   const [series, setSeries] = useState<Record<RatingKind, RatingPoint[]>>({ MR: [], LP: [] })
   const [replayId, setReplayId] = useState(selectedMatch?.replayId ?? '')
   const [loading, setLoading] = useState(false)
+  const [favorite, setFavorite] = useState(false)
+  const [tagStats, setTagStats] = useState<TagStat[]>([])
+  const [annotationTick, setAnnotationTick] = useState(0)
 
   useEffect(() => {
     if (selectedMatch) setReplayId(selectedMatch.replayId)
@@ -60,6 +70,24 @@ export function MatchDetailPage({ shortId, selectedMatch }: Props) {
     options[0] ??
     null
 
+  useEffect(() => {
+    if (!shortId) {
+      setTagStats([])
+      return
+    }
+    let cancelled = false
+    void window.api.tagStats(shortId).then((stats) => {
+      if (!cancelled) setTagStats(stats)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [shortId, annotationTick])
+
+  useEffect(() => {
+    setFavorite(current?.favorite === true)
+  }, [current?.replayId, current?.favorite])
+
   const kind: RatingKind = current?.myMr !== null ? 'MR' : 'LP'
   const deltas = useMemo(() => buildRatingDeltas(series[kind]), [series, kind])
   const delta = current ? (deltas.get(current.playedAt) ?? null) : null
@@ -69,6 +97,14 @@ export function MatchDetailPage({ shortId, selectedMatch }: Props) {
       ? current.oppMr
       : current.oppLp
     : null
+  const topTags = tagStats.slice(0, 5)
+
+  const toggleFavorite = async (): Promise<void> => {
+    if (!current) return
+    const next = await window.api.setFavorite(current.shortId, current.replayId, !favorite)
+    setFavorite(next)
+    setAnnotationTick((value) => value + 1)
+  }
 
   return (
     <div className="page">
@@ -76,19 +112,26 @@ export function MatchDetailPage({ shortId, selectedMatch }: Props) {
         title="对战详情"
         subtitle={current ? new Date(current.playedAt).toLocaleString() : '选择一场对局查看详情'}
         actions={
-          <select
-            className="select wide"
-            value={current?.replayId ?? ''}
-            onChange={(event) => setReplayId(event.target.value)}
-            disabled={options.length === 0}
-          >
-            {options.length === 0 && <option value="">暂无对局</option>}
-            {options.map((match) => (
-              <option key={match.replayId} value={match.replayId}>
-                {new Date(match.playedAt).toLocaleString()} · {match.myChar ?? '?'} vs {match.oppChar ?? '?'}
-              </option>
-            ))}
-          </select>
+          <div className="button-row">
+            {current && (
+              <button className={favorite ? 'btn primary' : 'btn'} onClick={() => void toggleFavorite()}>
+                {favorite ? '★ 已收藏' : '☆ 收藏'}
+              </button>
+            )}
+            <select
+              className="select wide"
+              value={current?.replayId ?? ''}
+              onChange={(event) => setReplayId(event.target.value)}
+              disabled={options.length === 0}
+            >
+              {options.length === 0 && <option value="">暂无对局</option>}
+              {options.map((match) => (
+                <option key={match.replayId} value={match.replayId}>
+                  {new Date(match.playedAt).toLocaleString()} · {match.myChar ?? '?'} vs {match.oppChar ?? '?'}
+                </option>
+              ))}
+            </select>
+          </div>
         }
       />
 
@@ -148,6 +191,17 @@ export function MatchDetailPage({ shortId, selectedMatch }: Props) {
                 <strong>{current.season ?? '—'}</strong>
               </div>
               <div>
+                <span>模式</span>
+                <strong>{modeLabel(current.mode)}</strong>
+              </div>
+              <div>
+                <span>回合结果（原始代码）</span>
+                <strong>
+                  我方 [{formatRounds(current.roundResults?.my ?? [])}] / 对手 [
+                  {formatRounds(current.roundResults?.opp ?? [])}]
+                </strong>
+              </div>
+              <div>
                 <span>Replay ID</span>
                 <strong className="mono">{current.replayId}</strong>
               </div>
@@ -156,6 +210,47 @@ export function MatchDetailPage({ shortId, selectedMatch }: Props) {
                 <strong>{current.shortId}</strong>
               </div>
             </div>
+            <div className="button-row">
+              <button
+                className="btn"
+                disabled={!current.opponentId || !onOpenOpponent}
+                onClick={() => {
+                  if (!current.opponentId || !onOpenOpponent) return
+                  onOpenOpponent(current.opponentId, current.opponentName)
+                }}
+              >
+                查看对手信息
+              </button>
+              <button className="btn" disabled title="将在阶段 5 提供">
+                Replay 分析（阶段 5 预留）
+              </button>
+            </div>
+          </section>
+
+          <section className="card detail-tags-card">
+            <div className="card-header">
+              <h2>复盘标签</h2>
+            </div>
+            {topTags.length > 0 && (
+              <div className="top-tags">
+                <span className="muted small">常用标签（点击筛选）：</span>
+                {topTags.map((entry) => (
+                  <button
+                    key={entry.tag}
+                    className="tag-chip"
+                    disabled={!onOpenTag}
+                    onClick={() => onOpenTag?.(entry.tag)}
+                  >
+                    {entry.tag} ({entry.count})
+                  </button>
+                ))}
+              </div>
+            )}
+            <ReviewTagMenu
+              shortId={current.shortId}
+              replayId={current.replayId}
+              onChanged={() => setAnnotationTick((value) => value + 1)}
+            />
           </section>
 
           <OpponentInfoCard

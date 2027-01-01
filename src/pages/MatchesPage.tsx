@@ -9,6 +9,7 @@ import type {
   TagStat
 } from '@shared/types'
 import { CharacterIcon } from '../components/CharacterIcon'
+import { MatchContextMenu } from '../components/MatchContextMenu'
 import { EmptyState, LoadingBlock, PageHeader } from '../components/Page'
 import { formatDelta } from '../lib/format'
 import { MODE_OPTIONS, modeShortLabel } from '../lib/modes'
@@ -20,9 +21,12 @@ const PAGE_SIZE = 20
 interface Props {
   shortId: string | null
   onSelectMatch: (match: Match) => void
+  onOpenOpponent?: (opponentId: string, opponentName: string | null) => void
+  initialTag?: string | null
+  onTagConsumed?: () => void
 }
 
-export function MatchesPage({ shortId, onSelectMatch }: Props) {
+export function MatchesPage({ shortId, onSelectMatch, onOpenOpponent, initialTag, onTagConsumed }: Props) {
   const lastEvent = useAppStore((state) => state.lastEvent)
   const players = useAppStore((state) => state.players)
   const [kind, setKind] = useState<RatingKind>('MR')
@@ -46,6 +50,16 @@ export function MatchesPage({ shortId, onSelectMatch }: Props) {
   const [refreshTick, setRefreshTick] = useState(0)
   const [syncing, setSyncing] = useState(false)
   const [syncMessage, setSyncMessage] = useState('')
+  const [contextMenu, setContextMenu] = useState<{ match: Match; x: number; y: number } | null>(
+    null
+  )
+
+  useEffect(() => {
+    if (initialTag) {
+      setTag(initialTag)
+      onTagConsumed?.()
+    }
+  }, [initialTag, onTagConsumed])
 
   const selfName = useMemo(() => {
     const player = players.find((entry) => entry.shortId === shortId)
@@ -91,6 +105,13 @@ export function MatchesPage({ shortId, onSelectMatch }: Props) {
     setSyncMessage('')
     setPage(0)
   }, [shortId])
+
+  useEffect(() => {
+    if (initialTag) {
+      setTag(initialTag)
+      onTagConsumed?.()
+    }
+  }, [initialTag, onTagConsumed])
 
   useEffect(() => {
     setPage(0)
@@ -342,6 +363,12 @@ export function MatchesPage({ shortId, onSelectMatch }: Props) {
                   className="match-table-row"
                   key={match.replayId}
                   onClick={() => onSelectMatch(match)}
+                  onContextMenu={(event) => {
+                    event.preventDefault()
+                    const x = Math.min(event.clientX, window.innerWidth - 280)
+                    const y = Math.min(event.clientY, window.innerHeight - 320)
+                    setContextMenu({ match, x, y })
+                  }}
                 >
                   <span className="muted">
                     {new Date(match.playedAt).toLocaleString()}
@@ -402,6 +429,23 @@ export function MatchesPage({ shortId, onSelectMatch }: Props) {
             </button>
           </div>
         </>
+      )}
+
+      {contextMenu && shortId && (
+        <MatchContextMenu
+          shortId={shortId}
+          match={contextMenu.match}
+          x={contextMenu.x}
+          y={contextMenu.y}
+          onClose={() => setContextMenu(null)}
+          onToggleFavorite={(match, favorite) => {
+            void window.api
+              .setFavorite(match.shortId, match.replayId, favorite)
+              .then(() => setRefreshTick((value) => value + 1))
+          }}
+          onOpenOpponent={onOpenOpponent}
+          onTagChanged={() => setRefreshTick((value) => value + 1)}
+        />
       )}
     </div>
   )

@@ -60,6 +60,7 @@ export default function App() {
     id: string
     name: string | null
   } | null>(null)
+  const [matchesTagPreset, setMatchesTagPreset] = useState<string | null>(null)
   const [version, setVersion] = useState('')
   const [updateInfo, setUpdateInfo] = useState<UpdateCheckResult | null>(null)
   const [updateDismissed, setUpdateDismissed] = useState(false)
@@ -89,6 +90,11 @@ export default function App() {
     setPage('opponent')
   }
 
+  const openTag = (tag: string): void => {
+    setMatchesTagPreset(tag)
+    setPage('matches')
+  }
+
   useEffect(() => {
     setSelectedOpponent(null)
   }, [activeShortId])
@@ -111,9 +117,24 @@ export default function App() {
       case 'progress':
         return <ProgressPage shortId={activeShortId} lastEvent={lastEvent} />
       case 'matches':
-        return <MatchesPage shortId={activeShortId} onSelectMatch={openMatch} />
+        return (
+          <MatchesPage
+            shortId={activeShortId}
+            onSelectMatch={openMatch}
+            onOpenOpponent={openOpponent}
+            initialTag={matchesTagPreset}
+            onTagConsumed={() => setMatchesTagPreset(null)}
+          />
+        )
       case 'detail':
-        return <MatchDetailPage shortId={activeShortId} selectedMatch={selectedMatch} />
+        return (
+          <MatchDetailPage
+            shortId={activeShortId}
+            selectedMatch={selectedMatch}
+            onOpenTag={openTag}
+            onOpenOpponent={openOpponent}
+          />
+        )
       case 'characters':
         return <CharactersPage shortId={activeShortId} lastEvent={lastEvent} />
       case 'opponents':
@@ -211,7 +232,10 @@ export default function App() {
                   ? 'nav-item active'
                   : 'nav-item'
               }
-              onClick={() => setPage(item.page)}
+              onClick={() => {
+                if (item.page === 'matches') setMatchesTagPreset(null)
+                setPage(item.page)
+              }}
             >
               {item.label}
             </button>
