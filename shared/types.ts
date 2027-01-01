@@ -513,8 +513,12 @@ export interface IpcApi {
   characterStats: (shortId: string) => Promise<CharacterStat[]>
   seasonReport: (shortId: string) => Promise<SeasonStat[]>
   sessionHistory: (shortId: string, limit?: number) => Promise<SessionHistoryEntry[]>
-  matchupStats: (shortId: string) => Promise<MatchupStat[]>
-  rivalStats: (shortId: string, limit?: number) => Promise<RivalStat[]>
+  matchupStats: (shortId: string, mode?: BattleMode | null) => Promise<MatchupStat[]>
+  rivalStats: (
+    shortId: string,
+    limit?: number,
+    mode?: BattleMode | null
+  ) => Promise<RivalStat[]>
   opponentHistory: (shortId: string, opponentId: string) => Promise<OpponentHistory>
   opponentSeasons: (opponentId: string) => Promise<OpponentSeasonSummary>
   opponentLeagueInfo: (

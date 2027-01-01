@@ -1160,7 +1160,9 @@ export class Repository {
     })
   }
 
-  getMatchupStats(shortId: string): MatchupStat[] {
+  getMatchupStats(shortId: string, mode: BattleMode | null = null): MatchupStat[] {
+    const modeClause = mode ? ' AND mode = ?' : ''
+    const params: Array<string> = mode ? [shortId, mode] : [shortId]
     const rows = this.db
       .prepare(
         `SELECT opp_char AS character,
@@ -1169,11 +1171,11 @@ export class Repository {
                 SUM(CASE WHEN result = 'loss' THEN 1 ELSE 0 END) AS losses,
                 MAX(played_at) AS last_played_at
          FROM matches
-         WHERE short_id = ? AND opp_char IS NOT NULL
+         WHERE short_id = ?${modeClause} AND opp_char IS NOT NULL
          GROUP BY opp_char
          ORDER BY matches DESC, last_played_at DESC`
       )
-      .all(shortId) as unknown as Array<{
+      .all(...params) as unknown as Array<{
       character: string
       matches: number
       wins: number
@@ -1195,7 +1197,12 @@ export class Repository {
     })
   }
 
-  getRivalStats(shortId: string, limit = 30): RivalStat[] {
+  getRivalStats(shortId: string, limit = 30, mode: BattleMode | null = null): RivalStat[] {
+    const subModeClause = mode ? ' AND m2.mode = ?' : ''
+    const outerModeClause = mode ? ' AND m.mode = ?' : ''
+    const params: Array<string | number> = mode
+      ? [mode, mode, shortId, mode, Math.max(1, limit)]
+      : [shortId, Math.max(1, limit)]
     const rows = this.db
       .prepare(
         `SELECT m.opponent_id,
@@ -1204,19 +1211,19 @@ export class Repository {
                 SUM(CASE WHEN m.result = 'loss' THEN 1 ELSE 0 END) AS losses,
                 MAX(m.played_at) AS last_played_at,
                 (SELECT m2.opponent_name FROM matches m2
-                 WHERE m2.short_id = m.short_id AND m2.opponent_id = m.opponent_id
+                 WHERE m2.short_id = m.short_id AND m2.opponent_id = m.opponent_id${subModeClause}
                    AND m2.opponent_name IS NOT NULL AND TRIM(m2.opponent_name) <> ''
                  ORDER BY m2.played_at DESC, m2.replay_id DESC LIMIT 1) AS opponent_name,
                 (SELECT m2.result FROM matches m2
-                 WHERE m2.short_id = m.short_id AND m2.opponent_id = m.opponent_id
+                 WHERE m2.short_id = m.short_id AND m2.opponent_id = m.opponent_id${subModeClause}
                  ORDER BY m2.played_at DESC LIMIT 1) AS last_result
          FROM matches m
-         WHERE m.short_id = ? AND m.opponent_id IS NOT NULL
+         WHERE m.short_id = ?${outerModeClause} AND m.opponent_id IS NOT NULL
          GROUP BY m.opponent_id
          ORDER BY matches DESC, last_played_at DESC
          LIMIT ?`
       )
-      .all(shortId, Math.max(1, limit)) as unknown as Array<{
+      .all(...params) as unknown as Array<{
       opponent_id: string
       opponent_name: string | null
       matches: number

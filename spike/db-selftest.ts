@@ -25,7 +25,8 @@ const match = {
   oppLp: 11000,
   playedAt: Date.now(),
   season: null,
-  createdAt: Date.now()
+  createdAt: Date.now(),
+  mode: 'rank' as const
 }
 console.log('insert match:', repo.insertMatch(match))
 console.log('insert duplicate (should be false):', repo.insertMatch(match))
@@ -165,6 +166,35 @@ assert.equal(rivals[0]?.lastResult, 'win')
 assert.equal(repo.updateOpponentName('SELF', 'replay-1', 'Updated Opponent'), true)
 assert.equal(repo.listMatches({ shortId: 'SELF' })[1]?.opponentName, 'Updated Opponent')
 assert.equal(repo.getRivalStats('SELF')[0]?.opponentName, 'Opponent One')
+
+repo.insertMatch({
+  ...match,
+  replayId: 'casual-1',
+  opponentId: 'OPP2',
+  opponentName: 'Casual Opponent',
+  oppChar: 'Cammy',
+  result: 'loss',
+  mode: 'casual',
+  playedAt: Date.now() + 190_000,
+  createdAt: Date.now() + 190_000
+})
+const rankMatchups = repo.getMatchupStats('SELF', 'rank')
+assert.equal(rankMatchups.length, 1)
+assert.equal(rankMatchups[0]?.character, 'Ken')
+assert.equal(rankMatchups[0]?.matches, 2)
+const casualMatchups = repo.getMatchupStats('SELF', 'casual')
+assert.equal(casualMatchups.length, 1)
+assert.equal(casualMatchups[0]?.character, 'Cammy')
+assert.equal(casualMatchups[0]?.matches, 1)
+assert.equal(casualMatchups[0]?.winRate, 0)
+const rankRivals = repo.getRivalStats('SELF', 30, 'rank')
+assert.equal(rankRivals.length, 1)
+assert.equal(rankRivals[0]?.opponentId, 'OPP')
+assert.equal(rankRivals[0]?.matches, 2)
+const casualRivals = repo.getRivalStats('SELF', 30, 'casual')
+assert.equal(casualRivals.length, 1)
+assert.equal(casualRivals[0]?.opponentId, 'OPP2')
+assert.equal(casualRivals[0]?.lastResult, 'loss')
 
 const opponentSeasonAt = Date.now() + 180_000
 repo.insertMatch({

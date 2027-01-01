@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import type { MatchupStat, RivalStat } from '@shared/types'
+import type { BattleMode, MatchupStat, RivalStat } from '@shared/types'
 import { CharacterIcon } from '../components/CharacterIcon'
 import { EmptyState, LoadingBlock, PageHeader, StatCard } from '../components/Page'
+import { MODE_OPTIONS, modeLabel } from '../lib/modes'
 
 interface Props {
   shortId: string | null
@@ -20,6 +21,7 @@ const resultText = (result: RivalStat['lastResult']): string =>
 export function OpponentsPage({ shortId, lastEvent, onSelectOpponent }: Props) {
   const [matchups, setMatchups] = useState<MatchupStat[]>([])
   const [rivals, setRivals] = useState<RivalStat[]>([])
+  const [mode, setMode] = useState<BattleMode>('rank')
   const [loading, setLoading] = useState(false)
   const [sort, setSort] = useState<{ key: MatchupSortKey; direction: SortDirection }>({
     key: 'matches',
@@ -34,7 +36,10 @@ export function OpponentsPage({ shortId, lastEvent, onSelectOpponent }: Props) {
     }
     let cancelled = false
     setLoading(true)
-    void Promise.all([window.api.matchupStats(shortId), window.api.rivalStats(shortId, 40)])
+    void Promise.all([
+      window.api.matchupStats(shortId, mode),
+      window.api.rivalStats(shortId, 40, mode)
+    ])
       .then(([matchupRows, rivalRows]) => {
         if (cancelled) return
         setMatchups(matchupRows)
@@ -46,7 +51,7 @@ export function OpponentsPage({ shortId, lastEvent, onSelectOpponent }: Props) {
     return () => {
       cancelled = true
     }
-  }, [shortId, lastEvent])
+  }, [shortId, lastEvent, mode])
 
   const summary = useMemo(() => {
     const most =
@@ -108,15 +113,34 @@ export function OpponentsPage({ shortId, lastEvent, onSelectOpponent }: Props) {
 
   return (
     <div className="page">
-      <PageHeader title="对手分析" subtitle="按对手角色与玩家名统计 matchup 和宿敌" />
+      <PageHeader title="对手分析" subtitle="按模式分别统计对手角色 matchup 和宿敌" />
       {!shortId ? (
         <EmptyState title="尚未选择账号" detail="请先登录或在设置中添加账号。" />
-      ) : loading ? (
-        <LoadingBlock />
-      ) : empty ? (
-        <EmptyState title="暂无对手数据" detail="同步对局后会在这里汇总对手角色和宿敌。" />
       ) : (
         <>
+          <div className="pills" role="tablist" aria-label="对局模式">
+            {MODE_OPTIONS.map((entry) => (
+              <button
+                key={entry.value}
+                type="button"
+                role="tab"
+                aria-selected={mode === entry.value}
+                className={mode === entry.value ? 'pill active' : 'pill'}
+                onClick={() => setMode(entry.value)}
+              >
+                {entry.label}
+              </button>
+            ))}
+          </div>
+          {loading ? (
+            <LoadingBlock />
+          ) : empty ? (
+            <EmptyState
+              title="该模式暂无对手数据"
+              detail={`${modeLabel(mode)}模式下暂无对手数据，切换其他模式或同步对局后再查看。`}
+            />
+          ) : (
+            <>
           <div className="stat-grid three">
             <StatCard
               label="对手角色"
@@ -252,6 +276,8 @@ export function OpponentsPage({ shortId, lastEvent, onSelectOpponent }: Props) {
               )}
             </section>
           </div>
+            </>
+          )}
         </>
       )}
     </div>

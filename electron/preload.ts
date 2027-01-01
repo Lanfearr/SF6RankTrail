@@ -24,8 +24,9 @@ const api: IpcApi = {
   characterStats: (shortId) => ipcRenderer.invoke('stats:characters', shortId),
   seasonReport: (shortId) => ipcRenderer.invoke('stats:seasons', shortId),
   sessionHistory: (shortId, limit) => ipcRenderer.invoke('sessions:history', shortId, limit),
-  matchupStats: (shortId) => ipcRenderer.invoke('stats:matchups', shortId),
-  rivalStats: (shortId, limit) => ipcRenderer.invoke('stats:rivals', shortId, limit),
+  matchupStats: (shortId, mode) => ipcRenderer.invoke('stats:matchups', shortId, mode),
+  rivalStats: (shortId, limit, mode) =>
+    ipcRenderer.invoke('stats:rivals', shortId, limit, mode),
   opponentHistory: (shortId, opponentId) =>
     ipcRenderer.invoke('opponents:history', shortId, opponentId),
   opponentSeasons: (opponentId) => ipcRenderer.invoke('opponents:seasons', opponentId),

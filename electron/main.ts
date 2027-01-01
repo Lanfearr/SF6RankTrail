@@ -902,12 +902,16 @@ function registerIpc(): void {
     repo.listSessionHistory(shortId, limit)
   )
 
-  ipcMain.handle('stats:matchups', async (_event, shortId: string) =>
-    repo.getMatchupStats(shortId)
+  ipcMain.handle(
+    'stats:matchups',
+    async (_event, shortId: string, mode?: BattleMode | null) =>
+      repo.getMatchupStats(shortId, mode ?? null)
   )
 
-  ipcMain.handle('stats:rivals', async (_event, shortId: string, limit?: number) =>
-    repo.getRivalStats(shortId, limit)
+  ipcMain.handle(
+    'stats:rivals',
+    async (_event, shortId: string, limit?: number, mode?: BattleMode | null) =>
+      repo.getRivalStats(shortId, limit, mode ?? null)
   )
 
   ipcMain.handle('opponents:history', async (_event, shortId: string, opponentId: string) =>
