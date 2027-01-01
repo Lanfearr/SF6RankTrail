@@ -531,7 +531,9 @@ const main = async (): Promise<void> => {
     await window.waitForSelector('.context-menu', { timeout: 5_000 })
     await window.locator('.context-menu .tag-chip', { hasText: '乱按' }).click()
     await window.waitForFunction(
-      () => document.querySelector('.context-menu .tag-chip.active')?.textContent === '乱按',
+      () =>
+        document.querySelector('.context-menu .tag-chip.selected')?.textContent?.includes('乱按') ===
+        true,
       undefined,
       { timeout: 5_000 }
     )

@@ -1322,7 +1322,8 @@ button.chart-icon:focus-visible {
 
 .detail-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1.5fr) minmax(280px, 0.8fr);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: stretch;
   gap: 12px;
 }
 
@@ -1330,11 +1331,16 @@ button.chart-icon:focus-visible {
   gap: 22px;
 }
 
+.detail-hero .vs-block {
+  flex: 1;
+}
+
 .vs-block {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: center;
-  justify-content: space-around;
-  gap: 20px;
+  justify-items: center;
+  gap: 12px;
 }
 
 .fighter {
@@ -2207,6 +2213,16 @@ button.chart-icon:focus-visible {
   color: #a1a1aa;
 }
 
+@media (max-width: 1200px) {
+  .detail-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .detail-grid > .detail-hero {
+    grid-column: 1 / -1;
+  }
+}
+
 @media (max-width: 900px) {
   .stat-grid,
   .stat-grid.three {
@@ -2326,10 +2342,57 @@ button.chart-icon:focus-visible {
   border-color: rgba(255, 255, 255, 0.32);
 }
 
-.tag-chip.active {
+.tag-chip.active,
+.tag-chip.selected {
   background: rgba(74, 222, 128, 0.16);
   border-color: rgba(74, 222, 128, 0.5);
   color: #86efac;
+}
+
+.tag-chip.selected {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding-right: 4px;
+  cursor: default;
+}
+
+.tag-chip-remove {
+  border: 0;
+  border-radius: 999px;
+  padding: 0 4px;
+  background: transparent;
+  color: inherit;
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.tag-chip-remove:hover:not(:disabled) {
+  background: rgba(248, 113, 113, 0.22);
+  color: #fca5a5;
+}
+
+.tag-chip-remove:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.review-tag-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.review-tag-label {
+  color: #9ca3af;
+  font-size: 11px;
+}
+
+.review-tag-error {
+  margin: 0;
+  color: #fca5a5;
+  font-size: 11px;
 }
 
 .top-tags {
