@@ -2330,3 +2330,16 @@ button.chart-icon:focus-visible {
   gap: 6px;
   margin-bottom: 10px;
 }
+
+.recent-targets {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.recent-target-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}

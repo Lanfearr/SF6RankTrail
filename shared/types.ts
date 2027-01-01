@@ -535,6 +535,7 @@ export interface IpcApi {
   onUpdateAvailable: (listener: (result: UpdateCheckResult) => void) => () => void
   getSetting: (key: string) => Promise<string | null>
   setSetting: (key: string, value: string) => Promise<void>
+  previewAntiTilt: () => Promise<void>
   exportMatchesCsv: (shortId: string) => Promise<ExportResult>
   exportDataJson: (shortId: string) => Promise<ExportResult>
   importDataJson: () => Promise<ImportResult>

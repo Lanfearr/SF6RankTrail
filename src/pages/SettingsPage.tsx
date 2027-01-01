@@ -5,6 +5,7 @@ import type {
   UpdateCheckResult,
   UpdateProgress
 } from '@shared/types'
+import { parseRecentTargets, RECENT_TARGETS_SETTING_KEY } from '@shared/recentTargets'
 import { PageHeader } from '../components/Page'
 import { useAppStore } from '../store/useAppStore'
 
@@ -38,6 +39,11 @@ export function SettingsPage() {
   const [intervalMs, setIntervalMs] = useState('20000')
   const [syncCasual, setSyncCasual] = useState(false)
   const [syncCustom, setSyncCustom] = useState(false)
+  const [antiTiltEnabled, setAntiTiltEnabled] = useState(true)
+  const [antiTiltThreshold, setAntiTiltThreshold] = useState('3')
+  const [antiTiltWindowMinutes, setAntiTiltWindowMinutes] = useState('60')
+  const [antiTiltCooldownMinutes, setAntiTiltCooldownMinutes] = useState('15')
+  const [recentTargets, setRecentTargets] = useState<string[]>([])
   const [chartMode, setChartMode] = useState<ChartMode>('mini')
   const [alwaysOnTop, setAlwaysOnTop] = useState(true)
   const [opacity, setOpacity] = useState(1)
@@ -106,6 +112,19 @@ export function SettingsPage() {
       const next = Number(value)
       if (Number.isFinite(next)) setOpacity(Math.min(1, Math.max(0.2, next)))
     })
+    void Promise.all([
+      window.api.getSetting('antiTiltEnabled'),
+      window.api.getSetting('antiTiltThreshold'),
+      window.api.getSetting('antiTiltWindowMinutes'),
+      window.api.getSetting('antiTiltCooldownMinutes'),
+      window.api.getSetting(RECENT_TARGETS_SETTING_KEY)
+    ]).then(([enabledValue, thresholdValue, windowValue, cooldownValue, targetsValue]) => {
+      setAntiTiltEnabled(enabledValue !== '0')
+      if (thresholdValue) setAntiTiltThreshold(thresholdValue)
+      if (windowValue) setAntiTiltWindowMinutes(windowValue)
+      if (cooldownValue) setAntiTiltCooldownMinutes(cooldownValue)
+      setRecentTargets(parseRecentTargets(targetsValue))
+    })
     void loadBackupStatus()
     void window.api.getVersion().then(setVersion)
     void window.api.getUpdateState().then((state) => {
@@ -131,6 +150,33 @@ export function SettingsPage() {
     setCfn('')
     setNickname('')
     setMessage('账号已添加')
+    const targetsValue = await window.api.getSetting(RECENT_TARGETS_SETTING_KEY)
+    setRecentTargets(parseRecentTargets(targetsValue))
+  }
+
+  const applyAntiTiltEnabled = async (value: boolean): Promise<void> => {
+    setAntiTiltEnabled(value)
+    await window.api.setSetting('antiTiltEnabled', value ? '1' : '0')
+  }
+
+  const saveAntiTiltConfig = async (): Promise<void> => {
+    const clamp = (raw: string, min: number, max: number, fallback: number): number => {
+      const value = Number(raw)
+      if (!Number.isFinite(value)) return fallback
+      return Math.max(min, Math.min(max, Math.round(value)))
+    }
+    const threshold = clamp(antiTiltThreshold, 2, 10, 3)
+    const windowMinutes = clamp(antiTiltWindowMinutes, 5, 240, 60)
+    const cooldownMinutes = clamp(antiTiltCooldownMinutes, 1, 180, 15)
+    setAntiTiltThreshold(String(threshold))
+    setAntiTiltWindowMinutes(String(windowMinutes))
+    setAntiTiltCooldownMinutes(String(cooldownMinutes))
+    await Promise.all([
+      window.api.setSetting('antiTiltThreshold', String(threshold)),
+      window.api.setSetting('antiTiltWindowMinutes', String(windowMinutes)),
+      window.api.setSetting('antiTiltCooldownMinutes', String(cooldownMinutes))
+    ])
+    setMessage('防连败提醒设置已保存')
   }
 
   const applyInterval = async (): Promise<void> => {
@@ -257,6 +303,24 @@ export function SettingsPage() {
               </button>
             </div>
           </div>
+          {recentTargets.length > 0 && (
+            <div className="recent-targets">
+              <span className="muted small">最近追踪：</span>
+              <div className="recent-target-list">
+                {recentTargets.map((target) => (
+                  <button
+                    key={target}
+                    type="button"
+                    className="tag-chip"
+                    title={`填入 ${target}`}
+                    onClick={() => setCfn(target)}
+                  >
+                    {target}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
           <button className="btn primary" disabled={busy} onClick={() => void run(login)}>
             登录 CAPCOM ID
           </button>
@@ -320,6 +384,54 @@ export function SettingsPage() {
           </div>
           <span className="muted small">
             多模式为按需开启；开启后会增加 Buckler 请求数量。
+          </span>
+        </section>
+
+        <section className="card anti-tilt-card">
+          <div className="card-header">
+            <h2>防连败提醒</h2>
+            <span className={antiTiltEnabled ? 'badge active' : 'badge'}>
+              {antiTiltEnabled ? '已启用' : '已关闭'}
+            </span>
+          </div>
+          <label className="check-row">
+            <input
+              type="checkbox"
+              checked={antiTiltEnabled}
+              onChange={(event) => void applyAntiTiltEnabled(event.target.checked)}
+            />
+            <span>连续失败时在右下角弹出提醒（不抢占游戏焦点）</span>
+          </label>
+          <div className="row">
+            <label className="label">连败场次</label>
+            <input
+              className="input compact"
+              value={antiTiltThreshold}
+              onChange={(event) => setAntiTiltThreshold(event.target.value)}
+            />
+            <label className="label">时间窗口（分钟）</label>
+            <input
+              className="input compact"
+              value={antiTiltWindowMinutes}
+              onChange={(event) => setAntiTiltWindowMinutes(event.target.value)}
+            />
+          </div>
+          <div className="row">
+            <label className="label">冷却（分钟）</label>
+            <input
+              className="input compact"
+              value={antiTiltCooldownMinutes}
+              onChange={(event) => setAntiTiltCooldownMinutes(event.target.value)}
+            />
+            <button className="btn" onClick={() => void saveAntiTiltConfig()}>
+              保存
+            </button>
+            <button className="btn" onClick={() => void window.api.previewAntiTilt()}>
+              测试提醒
+            </button>
+          </div>
+          <span className="muted small">
+            仅统计新同步到的对局；导入历史数据不会触发提醒。
           </span>
         </section>
 

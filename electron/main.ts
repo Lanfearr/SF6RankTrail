@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, screen, shell } from 'electron'
 import {
   copyFileSync,
   mkdirSync,
@@ -29,6 +29,18 @@ import type {
   SyncStartResult,
   SyncStatus
 } from '../shared/types'
+import {
+  parseRecentTargets,
+  RECENT_TARGETS_SETTING_KEY,
+  rememberRecentTarget
+} from '../shared/recentTargets'
+import {
+  ANTI_TILT_SETTING_KEYS,
+  AntiTiltDetector,
+  buildAntiTiltHtml,
+  buildAntiTiltMessage,
+  parseAntiTiltConfig
+} from './anti-tilt'
 import type { Db } from './db/migrate'
 import { openDatabase } from './db/migrate'
 import schema from './db/schema.sql?raw'
@@ -61,6 +73,8 @@ const OPPONENT_CACHE_TTL_MS = 10 * 60 * 1000
 
 let mainWindow: BrowserWindow | null = null
 let chartWindow: BrowserWindow | null = null
+let antiTiltWindow: BrowserWindow | null = null
+const antiTiltDetectors = new Map<string, AntiTiltDetector>()
 let repo: Repository
 let database: Db
 let dbPath = ''
@@ -292,6 +306,72 @@ function trackedShortIds(): string[] {
   return repo.listPlayers().map((player) => player.shortId)
 }
 
+function rememberTrackedTarget(value: string | null | undefined): void {
+  const raw = value?.trim()
+  if (!raw) return
+  const current = parseRecentTargets(repo.getSetting(RECENT_TARGETS_SETTING_KEY))
+  const next = rememberRecentTarget(current, raw)
+  if (next.join('\n') !== current.join('\n')) {
+    repo.setSetting(RECENT_TARGETS_SETTING_KEY, JSON.stringify(next))
+  }
+}
+
+function showAntiTiltReminder(title: string, message: string): void {
+  if (antiTiltWindow && !antiTiltWindow.isDestroyed()) {
+    antiTiltWindow.close()
+  }
+  const workArea = screen.getPrimaryDisplay().workArea
+  const width = 380
+  const height = 220
+  const x = workArea.x + workArea.width - width - 24
+  const y = workArea.y + workArea.height - height - 24
+  const window = new BrowserWindow({
+    x,
+    y,
+    width,
+    height,
+    show: false,
+    frame: false,
+    resizable: false,
+    minimizable: false,
+    maximizable: false,
+    skipTaskbar: true,
+    alwaysOnTop: true,
+    focusable: false,
+    backgroundColor: '#17171f',
+    webPreferences: {
+      sandbox: true,
+      contextIsolation: true
+    }
+  })
+  antiTiltWindow = window
+  window.on('closed', () => {
+    if (antiTiltWindow === window) antiTiltWindow = null
+  })
+  const html = buildAntiTiltHtml(title, message)
+  void window.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`).then(() => {
+    if (window.isDestroyed()) return
+    window.showInactive()
+  })
+}
+
+function handleAntiTiltMatch(match: Match): void {
+  const config = parseAntiTiltConfig((key) => repo.getSetting(key))
+  let detector = antiTiltDetectors.get(match.shortId)
+  if (!detector) {
+    detector = new AntiTiltDetector()
+    antiTiltDetectors.set(match.shortId, detector)
+  }
+  const decision = detector.record(match, config)
+  if (!decision.notify) return
+  const player = repo.listPlayers().find((entry) => entry.shortId === match.shortId)
+  const name = player?.displayName ?? player?.cfn ?? match.shortId
+  showAntiTiltReminder(
+    `防连败提醒 · ${name}`,
+    buildAntiTiltMessage(decision.lossStreak, config.windowMinutes, config.cooldownMinutes)
+  )
+}
+
 function readSyncInterval(): number {
   const raw = Number(repo.getSetting('syncIntervalMs') ?? String(SYNC_INTERVAL_MS))
   if (!Number.isFinite(raw)) return SYNC_INTERVAL_MS
@@ -309,7 +389,21 @@ function ensureSyncService(): SyncService | null {
   if (syncService) return syncService
   if (!hasSavedSession(sessionPath)) return null
   source = new ElectronBucklerSource(sessionPath)
-  syncService = new SyncService(repo, source, (event) => hub?.broadcast(event), setStatus)
+  syncService = new SyncService(
+    repo,
+    source,
+    (event) => {
+      hub?.broadcast(event)
+      if (event.type === 'match:new') {
+        try {
+          handleAntiTiltMatch(event.payload)
+        } catch (error) {
+          console.error('anti-tilt failed:', error)
+        }
+      }
+    },
+    setStatus
+  )
   syncService.setModes(readSyncModes())
   return syncService
 }
@@ -373,6 +467,8 @@ async function runLogin(input: PlayerInput): Promise<void> {
     }
 
     repo.upsertPlayer({ shortId, cfn: input.cfn ?? shortId, isSelf: true })
+    rememberTrackedTarget(input.cfn ?? shortId)
+    rememberTrackedTarget(shortId)
     broadcastActivePlayer()
     setStatus({ state: 'idle', at: Date.now(), message: `登录成功：${shortId}` })
     await stopSync()
@@ -663,6 +759,8 @@ function registerIpc(): void {
       cfn: input.cfn,
       displayName: input.displayName
     })
+    rememberTrackedTarget(input.cfn ?? shortId)
+    rememberTrackedTarget(shortId)
     broadcastActivePlayer()
     if (syncService?.isRunning() && hasSavedSession(sessionPath)) {
       startSync()
@@ -848,6 +946,22 @@ function registerIpc(): void {
     if (key === 'autoBackup') {
       scheduleAutoBackup()
     }
+    if (
+      key === ANTI_TILT_SETTING_KEYS.enabled ||
+      key === ANTI_TILT_SETTING_KEYS.threshold ||
+      key === ANTI_TILT_SETTING_KEYS.windowMinutes ||
+      key === ANTI_TILT_SETTING_KEYS.cooldownMinutes
+    ) {
+      for (const detector of antiTiltDetectors.values()) detector.reset()
+    }
+  })
+
+  ipcMain.handle('antiTilt:preview', async () => {
+    const config = parseAntiTiltConfig((key) => repo.getSetting(key))
+    showAntiTiltReminder(
+      '防连败提醒（测试）',
+      buildAntiTiltMessage(config.threshold, config.windowMinutes, config.cooldownMinutes)
+    )
   })
 
   ipcMain.handle('export:matchesCsv', async (_event, shortId: string): Promise<ExportResult> => {

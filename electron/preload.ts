@@ -54,6 +54,7 @@ const api: IpcApi = {
   },
   getSetting: (key) => ipcRenderer.invoke('settings:get', key),
   setSetting: (key, value) => ipcRenderer.invoke('settings:set', key, value),
+  previewAntiTilt: () => ipcRenderer.invoke('antiTilt:preview'),
   exportMatchesCsv: (shortId) => ipcRenderer.invoke('export:matchesCsv', shortId),
   exportDataJson: (shortId) => ipcRenderer.invoke('export:dataJson', shortId),
   importDataJson: () => ipcRenderer.invoke('import:dataJson'),
