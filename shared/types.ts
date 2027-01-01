@@ -500,6 +500,12 @@ export interface IpcApi {
   removePlayer: (shortId: string) => Promise<boolean>
   listMatches: (query: MatchQuery) => Promise<Match[]>
   listMatchPage: (query: MatchQuery) => Promise<MatchPage>
+  setFavorite: (shortId: string, replayId: string, favorite: boolean) => Promise<boolean>
+  listFavoriteIds: (shortId: string) => Promise<string[]>
+  matchTags: (shortId: string, replayId: string) => Promise<string[]>
+  addMatchTag: (shortId: string, replayId: string, tag: string) => Promise<boolean>
+  removeMatchTag: (shortId: string, replayId: string, tag: string) => Promise<boolean>
+  tagStats: (shortId: string) => Promise<TagStat[]>
   ratingSeries: (query: RatingQuery) => Promise<RatingPoint[]>
   dashboardList: () => Promise<PlayerDashboard[]>
   characterStats: (shortId: string) => Promise<CharacterStat[]>

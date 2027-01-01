@@ -10,6 +10,15 @@ const api: IpcApi = {
   removePlayer: (shortId) => ipcRenderer.invoke('players:remove', shortId),
   listMatches: (query) => ipcRenderer.invoke('matches:list', query),
   listMatchPage: (query) => ipcRenderer.invoke('matches:page', query),
+  setFavorite: (shortId, replayId, favorite) =>
+    ipcRenderer.invoke('matches:setFavorite', shortId, replayId, favorite),
+  listFavoriteIds: (shortId) => ipcRenderer.invoke('matches:favoriteIds', shortId),
+  matchTags: (shortId, replayId) => ipcRenderer.invoke('matches:tags', shortId, replayId),
+  addMatchTag: (shortId, replayId, tag) =>
+    ipcRenderer.invoke('matches:tagAdd', shortId, replayId, tag),
+  removeMatchTag: (shortId, replayId, tag) =>
+    ipcRenderer.invoke('matches:tagRemove', shortId, replayId, tag),
+  tagStats: (shortId) => ipcRenderer.invoke('matches:tagStats', shortId),
   ratingSeries: (query) => ipcRenderer.invoke('ratings:series', query),
   dashboardList: () => ipcRenderer.invoke('dashboard:list'),
   characterStats: (shortId) => ipcRenderer.invoke('stats:characters', shortId),

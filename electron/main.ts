@@ -689,6 +689,34 @@ function registerIpc(): void {
     total: repo.countMatches(query)
   }))
 
+  ipcMain.handle(
+    'matches:setFavorite',
+    async (_event, shortId: string, replayId: string, favorite: boolean) =>
+      repo.setFavorite(shortId, replayId, favorite)
+  )
+
+  ipcMain.handle('matches:favoriteIds', async (_event, shortId: string) =>
+    repo.listFavoriteIds(shortId)
+  )
+
+  ipcMain.handle('matches:tags', async (_event, shortId: string, replayId: string) =>
+    repo.listMatchTags(shortId, replayId)
+  )
+
+  ipcMain.handle(
+    'matches:tagAdd',
+    async (_event, shortId: string, replayId: string, tag: string) =>
+      repo.addMatchTag(shortId, replayId, tag)
+  )
+
+  ipcMain.handle(
+    'matches:tagRemove',
+    async (_event, shortId: string, replayId: string, tag: string) =>
+      repo.removeMatchTag(shortId, replayId, tag)
+  )
+
+  ipcMain.handle('matches:tagStats', async (_event, shortId: string) => repo.getTagStats(shortId))
+
   ipcMain.handle('ratings:series', async (_event, query: RatingQuery) => repo.listRatings(query))
 
   ipcMain.handle('dashboard:list', async () => repo.listDashboards())

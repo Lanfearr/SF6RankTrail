@@ -18,7 +18,8 @@ import type {
   RoundResults,
   SeasonStat,
   SessionHistoryEntry,
-  SessionSummary
+  SessionSummary,
+  TagStat
 } from '../../shared/types'
 import type { Db } from './migrate'
 
@@ -490,13 +491,104 @@ export class Repository {
     const { where, params } = matchFilter(query)
     const rows = this.db
       .prepare(
-        `SELECT * FROM matches
+        `SELECT m.*,
+                EXISTS(
+                  SELECT 1 FROM match_favorites f
+                  WHERE f.short_id = m.short_id AND f.replay_id = m.replay_id
+                ) AS favorite
+         FROM matches m
          WHERE ${where}
-         ORDER BY played_at DESC
+         ORDER BY m.played_at DESC
          LIMIT ? OFFSET ?`
       )
       .all(...params, query.limit ?? 50, query.offset ?? 0) as unknown as MatchRow[]
     return rows.map(toMatch)
+  }
+
+  setFavorite(shortId: string, replayId: string, favorite: boolean): boolean {
+    if (favorite) {
+      this.db
+        .prepare(
+          `INSERT OR IGNORE INTO match_favorites (short_id, replay_id, created_at)
+           VALUES (?, ?, ?)`
+        )
+        .run(shortId, replayId, Date.now())
+    } else {
+      this.db
+        .prepare('DELETE FROM match_favorites WHERE short_id = ? AND replay_id = ?')
+        .run(shortId, replayId)
+    }
+    return favorite
+  }
+
+  isFavorite(shortId: string, replayId: string): boolean {
+    const row = this.db
+      .prepare('SELECT 1 AS ok FROM match_favorites WHERE short_id = ? AND replay_id = ?')
+      .get(shortId, replayId)
+    return Boolean(row)
+  }
+
+  listFavoriteIds(shortId: string): string[] {
+    const rows = this.db
+      .prepare(
+        'SELECT replay_id FROM match_favorites WHERE short_id = ? ORDER BY created_at DESC'
+      )
+      .all(shortId) as unknown as Array<{ replay_id: string }>
+    return rows.map((row) => row.replay_id)
+  }
+
+  listMatchTags(shortId: string, replayId: string): string[] {
+    const rows = this.db
+      .prepare(
+        `SELECT tag FROM match_tags
+         WHERE short_id = ? AND replay_id = ?
+         ORDER BY created_at ASC, id ASC`
+      )
+      .all(shortId, replayId) as unknown as Array<{ tag: string }>
+    return rows.map((row) => row.tag)
+  }
+
+  addMatchTag(shortId: string, replayId: string, tag: string): boolean {
+    const normalized = tag.trim().slice(0, 40)
+    if (!normalized) return false
+    const info = this.db
+      .prepare(
+        `INSERT OR IGNORE INTO match_tags (short_id, replay_id, tag, created_at)
+         VALUES (?, ?, ?, ?)`
+      )
+      .run(shortId, replayId, normalized, Date.now()) as unknown as RunResult
+    return Number(info.changes) > 0
+  }
+
+  removeMatchTag(shortId: string, replayId: string, tag: string): boolean {
+    const info = this.db
+      .prepare('DELETE FROM match_tags WHERE short_id = ? AND replay_id = ? AND tag = ?')
+      .run(shortId, replayId, tag.trim()) as unknown as RunResult
+    return Number(info.changes) > 0
+  }
+
+  getTagStats(shortId: string): TagStat[] {
+    const rows = this.db
+      .prepare(
+        `SELECT tag, COUNT(*) AS count
+         FROM match_tags
+         WHERE short_id = ?
+         GROUP BY tag
+         ORDER BY count DESC, tag ASC`
+      )
+      .all(shortId) as unknown as Array<{ tag: string; count: number }>
+    return rows.map((row) => ({ tag: row.tag, count: Number(row.count) }))
+  }
+
+  listAllMatchTags(shortId: string): Array<{ replayId: string; tag: string }> {
+    const rows = this.db
+      .prepare(
+        `SELECT replay_id, tag FROM match_tags
+         WHERE short_id = ?
+         ORDER BY replay_id ASC, created_at ASC, id ASC`
+      )
+      .all(shortId) as unknown as Array<{ replay_id: string; tag: string }>
+    return rows.map((row) => ({ replayId: row.replay_id, tag: row.tag }))
   }
 
   insertRating(point: Omit<RatingPoint, 'id'>): RatingPoint {
@@ -988,7 +1080,7 @@ export class Repository {
     const filter = typeof query === 'string' ? { shortId: query } : query
     const { where, params } = matchFilter(filter)
     const row = this.db
-      .prepare(`SELECT COUNT(*) AS total FROM matches WHERE ${where}`)
+      .prepare(`SELECT COUNT(*) AS total FROM matches m WHERE ${where}`)
       .get(...params) as { total: number } | undefined
     return Number(row?.total ?? 0)
   }
@@ -1298,25 +1390,68 @@ export class Repository {
 }
 
 function matchFilter(query: MatchQuery): { where: string; params: Array<string | number> } {
-  const clauses = ['short_id = ?']
+  const clauses = ['m.short_id = ?']
   const params: Array<string | number> = [query.shortId]
   if (query.character) {
-    clauses.push('my_char = ?')
+    clauses.push('m.my_char = ?')
     params.push(query.character)
   }
   if (query.result) {
-    clauses.push('result = ?')
+    clauses.push('m.result = ?')
     params.push(query.result)
   }
-  if (query.kind === 'MR') clauses.push('my_mr IS NOT NULL')
-  if (query.kind === 'LP') clauses.push('my_lp IS NOT NULL')
+  if (query.kind === 'MR') clauses.push('m.my_mr IS NOT NULL')
+  if (query.kind === 'LP') clauses.push('m.my_lp IS NOT NULL')
   if (query.from !== undefined) {
-    clauses.push('played_at >= ?')
+    clauses.push('m.played_at >= ?')
     params.push(query.from)
   }
   if (query.to !== undefined) {
-    clauses.push('played_at <= ?')
+    clauses.push('m.played_at <= ?')
     params.push(query.to)
+  }
+  if (query.mode) {
+    clauses.push('m.mode = ?')
+    params.push(query.mode)
+  }
+  if (query.favorite === true) {
+    clauses.push(
+      `EXISTS(
+        SELECT 1 FROM match_favorites f
+        WHERE f.short_id = m.short_id AND f.replay_id = m.replay_id
+      )`
+    )
+  } else if (query.favorite === false) {
+    clauses.push(
+      `NOT EXISTS(
+        SELECT 1 FROM match_favorites f
+        WHERE f.short_id = m.short_id AND f.replay_id = m.replay_id
+      )`
+    )
+  }
+  if (query.tag) {
+    clauses.push(
+      `EXISTS(
+        SELECT 1 FROM match_tags t
+        WHERE t.short_id = m.short_id AND t.replay_id = m.replay_id AND t.tag = ?
+      )`
+    )
+    params.push(query.tag)
+  }
+  if (query.opponent && query.opponent.trim()) {
+    clauses.push(
+      "(LOWER(COALESCE(m.opponent_id, '')) = LOWER(?) OR LOWER(COALESCE(m.opponent_name, '')) LIKE LOWER(?))"
+    )
+    const opponent = query.opponent.trim()
+    params.push(opponent, `%${opponent}%`)
+  }
+  if (query.ratingMin !== undefined && query.ratingMin !== null) {
+    clauses.push(`${query.kind === 'LP' ? 'm.my_lp' : 'm.my_mr'} >= ?`)
+    params.push(query.ratingMin)
+  }
+  if (query.ratingMax !== undefined && query.ratingMax !== null) {
+    clauses.push(`${query.kind === 'LP' ? 'm.my_lp' : 'm.my_mr'} <= ?`)
+    params.push(query.ratingMax)
   }
   return { where: clauses.join(' AND '), params }
 }
