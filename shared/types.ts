@@ -375,6 +375,13 @@ export interface OpponentLeagueInfo {
   warning?: string | null
 }
 
+export interface PlayerPlayDataResult {
+  shortId: string
+  data: PlayerPlayData
+  fetchedAt: number
+  cached: boolean
+}
+
 export interface CharacterStat {
   character: string
   matches: number
@@ -644,6 +651,7 @@ export interface IpcApi {
     seasonId: number,
     force?: boolean
   ) => Promise<OpponentLeagueInfo>
+  playData: (shortId: string, force?: boolean) => Promise<PlayerPlayDataResult>
   openBucklerProfile: (shortId: string) => Promise<void>
   diagnostics: (shortId: string) => Promise<Diagnostics>
   refreshSession: (shortId: string) => Promise<SessionSummary | null>

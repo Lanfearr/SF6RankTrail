@@ -1,7 +1,7 @@
 # SF6RankTrail 开发文档
 
 > 实时显示《街头霸王6》LP/MR 分数变化趋势的桌面应用
-> 版本：v1.9.4（技术栈已锁定）
+> 版本：v1.9.5（技术栈已锁定）
 > 状态：开发文档
 
 ---
@@ -565,6 +565,7 @@ npm run spike:m0 -- --short-id <Buckler_ID> --channel chrome --dump
 | 2027-01-02 | 阶段 2 S3 分差/段位/矩阵/文字总结 | 版本升至 1.9.2；新增 `buildReportSummary` 纯函数（胜率、连胜连败、最新分数文字总结）与自测；胜率报告页新增文字总结卡、分差/段位分布（MR/LP 分差、我方/对手段位）与角色对位矩阵；UI 自测覆盖分布切换、矩阵与总结断言 |
 | 2027-01-02 | 阶段 2 S4 K 线图 | 版本升至 1.9.3；新增 `KLineChart`（ECharts 蜡烛图 + 成交量、双网格、缩放保持）与 `KLineSection`（角色必需、全部时自动取最近使用角色并提示，MR/LP 与按天/按周/按场次切换）；报告页 K 线标签接入并补充 UI 自测 |
 | 2027-01-02 | 阶段 2 S5 Pro 视图增强与配色 | 版本升至 1.9.4；Pro 窗口新增视图切换（分数趋势/胜率/连胜连败，默认分数趋势）与配色预设（琥珀/海洋/霓虹，默认琥珀），设置持久化 `proViewMode`/`proTheme`；趋势图支持主题配色，新增胜率折线与连胜连败视图；保持最近 20 场约束；补充 UI 自测 |
+| 2027-01-02 | 阶段 2 S6 Play Data 全链路 | 版本升至 1.9.5；新增 `electron/ttl-cache.ts`（10 分钟 TTL 缓存）与 `spike:playdatatest`；`ElectronBucklerSource.fetchPlayData` 抓取 `profile/{sid}/play` 并复用 `parsePlayData`；新增 `playdata:get(shortId, force?)` IPC 与 `PlayerPlayDataResult`；新增 `PlayDataContent`/`PlayDataPanel` 与 `PlayDataPage`（手动按需查询、刷新、缓存提示、随机角色推荐等概率）并在对手详情页嵌入；补充 UI 自测 |
 
 ---
 

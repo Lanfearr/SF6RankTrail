@@ -1,10 +1,17 @@
 import { session, type Session } from 'electron'
 import { readFile } from 'node:fs/promises'
-import type { BattleMode, CurrentRating, Match, OpponentLeagueCharacter } from '../../shared/types'
+import type {
+  BattleMode,
+  CurrentRating,
+  Match,
+  OpponentLeagueCharacter,
+  PlayerPlayData
+} from '../../shared/types'
 import {
   battleLogUrl,
   cookieUrl,
   extractNextData,
+  playDataUrl,
   profileUrl,
   type SavedCookie,
   type SavedSessionState
@@ -15,6 +22,7 @@ import {
   parseBattleLogPage,
   parseCurrentRatings,
   parseOpponentLeagueInfo,
+  parsePlayData,
   parsePlayerSeasonInfo,
   readBattleLogPageInfo,
   readPlayerName,
@@ -281,6 +289,11 @@ export class ElectronBucklerSource implements MatchSource {
     const playerName = readPlayerName(data, shortId)
     if (playerName) this.playerNames.set(shortId, playerName)
     return parsePlayerSeasonInfo(data)
+  }
+
+  async fetchPlayData(shortId: string): Promise<PlayerPlayData> {
+    const data = await this.fetchDocument(playDataUrl(shortId))
+    return parsePlayData(data)
   }
 
   private async postBucklerJson(

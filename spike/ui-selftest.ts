@@ -382,6 +382,7 @@ const main = async (): Promise<void> => {
       '对手分析',
       '赛季报告',
       '报告',
+      'Play Data',
       '数据导出 / 备份',
       '数据同步',
       '设置'
@@ -466,6 +467,11 @@ const main = async (): Promise<void> => {
     assert.equal(await window.textContent('.page-title'), '对手详情')
     assert.equal(await window.textContent('.page-subtitle'), '玩家 ID：opp-4')
     assert.equal(await window.textContent('.opponent-card h2'), '对手 5')
+    assert.equal(
+      await window.locator('.play-data-card.compact').getAttribute('data-playdata-short-id'),
+      'opp-4'
+    )
+    assert.equal(await window.locator('.play-data-card.compact .playdata-query').isDisabled(), true)
     await window.click('.page-actions button:has-text("返回对手分析")')
     await window.waitForSelector('.matchup-table .stats-table-row', { timeout: 5_000 })
     await window.click('.matchup-table .sort-header:has-text("角色")')
@@ -787,6 +793,140 @@ const main = async (): Promise<void> => {
       { timeout: 5_000 }
     )
     assert.equal(await ryuKlineWrap.getAttribute('data-point-count'), '3')
+
+    await app.evaluate(({ ipcMain }) => {
+      const store = globalThis as unknown as { __playDataCalls?: number }
+      store.__playDataCalls = 0
+      ipcMain.removeHandler('playdata:get')
+      ipcMain.handle('playdata:get', async (_event, shortId: string, force = false) => {
+        store.__playDataCalls = (store.__playDataCalls ?? 0) + 1
+        return {
+          shortId,
+          fetchedAt: 1798817928000,
+          cached: !force && (store.__playDataCalls ?? 0) > 1,
+          data: {
+            currentSeasonId: 14,
+            seasonIds: [14, 13, 0],
+            playTimes: [
+              { contentType: 2, name: 'Ranked Matches', seconds: 995350 },
+              { contentType: 8, name: 'Practice', seconds: 594061 }
+            ],
+            achievements: null,
+            leagueCharacters: [
+              {
+                character: 'Cammy',
+                isPlayed: true,
+                mr: 1208,
+                lp: 43870,
+                leagueRank: 36,
+                masterLeague: 36,
+                masterRatingRanking: 708636
+              }
+            ],
+            playPoints: [
+              { character: 'Cammy', battleHub: 1, fightingGround: 82, worldTour: 180 }
+            ],
+            winRates: [
+              { character: 'Cammy', battles: 1732, wins: 692, winRate: 692 / 1732 },
+              { character: 'Lily', battles: 0, wins: 0, winRate: 0 }
+            ],
+            matchups: [
+              {
+                myCharacter: 'Cammy',
+                rivalCharacter: 'Ryu',
+                battles: 161,
+                wins: 64,
+                winRate: 64 / 161
+              }
+            ]
+          }
+        }
+      })
+    })
+
+    await window.click('.nav-item:has-text("Play Data")')
+    await window.waitForSelector('.play-data-page', { timeout: 5_000 })
+    assert.equal(await window.textContent('.page-title'), 'Play Data')
+    assert.equal(
+      await window.locator('.play-data-card').getAttribute('data-playdata-state'),
+      'idle'
+    )
+    assert.equal(await window.locator('.play-data-content').count(), 0)
+    assert.equal(
+      await app.evaluate(
+        () => (globalThis as unknown as { __playDataCalls?: number }).__playDataCalls ?? -1
+      ),
+      0
+    )
+    await window.click('.play-data-card .playdata-query')
+    await window.waitForSelector('.play-data-content[data-cached="false"]', { timeout: 5_000 })
+    assert.equal(
+      await window.locator('.play-data-card').getAttribute('data-playdata-state'),
+      'loaded'
+    )
+    const playMeta = (await window.textContent('.play-data-meta')) ?? ''
+    assert.ok(playMeta.includes('实时获取'))
+    assert.ok(playMeta.includes('当前赛季 S14'))
+    assert.equal(await window.locator('.play-data-content').getAttribute('data-playtime-count'), '2')
+    assert.equal(await window.locator('.play-data-content').getAttribute('data-league-count'), '1')
+    assert.equal(await window.locator('.play-data-content').getAttribute('data-winrate-count'), '2')
+    assert.equal(await window.locator('.play-data-content').getAttribute('data-matchup-count'), '1')
+    const timeText = (await window.textContent('.play-data-time-grid')) ?? ''
+    assert.ok(timeText.includes('Ranked Matches'))
+    assert.ok(timeText.includes('11 天 12 小时 29 分'))
+    const leagueRow = window.locator('.play-data-table.league-table tr[data-character="Cammy"]')
+    const leagueText = (await leagueRow.textContent()) ?? ''
+    assert.ok(leagueText.includes('段位 #36'))
+    assert.ok(leagueText.includes('1,208'))
+    assert.ok(leagueText.includes('43,870'))
+    assert.ok(leagueText.includes('708,636'))
+    const winrateText =
+      (await window.locator('.play-data-table.winrate-table tr[data-character="Cammy"]').textContent()) ??
+      ''
+    assert.ok(winrateText.includes('1,732'))
+    assert.ok(winrateText.includes('692'))
+    assert.ok(winrateText.includes('40%'))
+    const lilyText =
+      (await window.locator('.play-data-table.winrate-table tr[data-character="Lily"]').textContent()) ??
+      ''
+    assert.ok(lilyText.includes('—'))
+    const matchupText =
+      (await window
+        .locator(
+          '.play-data-table.matchup-table tr[data-my-character="Cammy"][data-rival-character="Ryu"]'
+        )
+        .textContent()) ?? ''
+    assert.ok(matchupText.includes('161'))
+    assert.ok(matchupText.includes('64'))
+    assert.ok(matchupText.includes('39.8%'))
+
+    await window.click('.play-data-random-card .playdata-random')
+    await window.waitForFunction(
+      () => Boolean(document.querySelector('.play-data-random-card')?.getAttribute('data-random-character')),
+      undefined,
+      { timeout: 5_000 }
+    )
+    const randomPick = await window
+      .locator('.play-data-random-card')
+      .getAttribute('data-random-character')
+    assert.equal(await window.textContent('.play-data-random-result strong'), randomPick)
+
+    await window.click('.nav-item:has-text("概览")')
+    await window.waitForSelector('.overview-chart-panel .chart-wrap', { timeout: 8_000 })
+    await window.click('.nav-item:has-text("Play Data")')
+    await window.waitForSelector('.play-data-card[data-playdata-state="idle"]', { timeout: 5_000 })
+    await window.click('.play-data-card .playdata-query')
+    await window.waitForSelector('.play-data-content[data-cached="true"]', { timeout: 5_000 })
+    assert.ok(((await window.textContent('.play-data-meta')) ?? '').includes('命中 10 分钟缓存'))
+
+    await window.click('.play-data-card .playdata-refresh')
+    await window.waitForSelector('.play-data-content[data-cached="false"]', { timeout: 5_000 })
+    assert.equal(
+      await app.evaluate(
+        () => (globalThis as unknown as { __playDataCalls?: number }).__playDataCalls ?? -1
+      ),
+      3
+    )
 
     await window.click('.nav-item:has-text("数据导出 / 备份")')
     await window.waitForSelector('.export-card', { timeout: 5_000 })

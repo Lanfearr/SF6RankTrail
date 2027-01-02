@@ -1,4 +1,5 @@
 import { OpponentInfoCard } from '../components/OpponentInfoCard'
+import { PlayDataPanel } from '../components/PlayDataContent'
 import { EmptyState, PageHeader } from '../components/Page'
 
 interface Props {
@@ -37,6 +38,11 @@ export function OpponentDetailPage({ shortId, opponent, onBack }: Props) {
             shortId={shortId}
             opponentId={opponent.id}
             opponentName={opponent.name}
+          />
+          <PlayDataPanel
+            shortId={opponent.id}
+            title={`对手 Play Data${opponent.name ? ` · ${opponent.name}` : ''}`}
+            compact
           />
         </div>
       )}

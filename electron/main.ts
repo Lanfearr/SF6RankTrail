@@ -25,6 +25,8 @@ import type {
   OpponentLeagueInfo,
   Player,
   PlayerInput,
+  PlayerPlayData,
+  PlayerPlayDataResult,
   RatingKind,
   RatingPoint,
   RatingQuery,
@@ -63,6 +65,7 @@ import {
 } from './collector/auth'
 import { ElectronBucklerSource } from './collector/electron-fetcher'
 import { SyncService } from './collector/sync-service'
+import { TtlCache } from './ttl-cache'
 import { RealtimeHub } from './server/realtime-hub'
 import { OverlayServer } from './server/overlay-server'
 import {
@@ -79,6 +82,7 @@ const PRO_SIZE = { width: 960, height: 660 }
 const AUTO_BACKUP_INTERVAL_MS = 24 * 60 * 60 * 1000
 const AUTO_BACKUP_RETENTION = 14
 const OPPONENT_CACHE_TTL_MS = 10 * 60 * 1000
+const PLAY_DATA_CACHE_TTL_MS = 10 * 60 * 1000
 
 let mainWindow: BrowserWindow | null = null
 let chartWindow: BrowserWindow | null = null
@@ -100,6 +104,7 @@ let syncStatus: SyncStatus = { state: 'idle', at: Date.now() }
 let autoBackupTimer: ReturnType<typeof setInterval> | null = null
 const statusHistory: SyncStatus[] = []
 const opponentLeagueCache = new Map<string, OpponentLeagueInfo>()
+const playDataCache = new TtlCache<PlayerPlayData>(PLAY_DATA_CACHE_TTL_MS)
 
 const hasSingleInstanceLock =
   process.env.SF6_SCORER_DISABLE_SINGLE_INSTANCE === '1' || app.requestSingleInstanceLock()
@@ -1017,6 +1022,30 @@ function registerIpc(): void {
       }
       opponentLeagueCache.set(key, data)
       return data
+    }
+  )
+
+  ipcMain.handle(
+    'playdata:get',
+    async (_event, shortId: string, force = false): Promise<PlayerPlayDataResult> => {
+      if (!/^\d{1,12}$/.test(shortId)) throw new Error('无效的玩家 ID')
+      const cached = playDataCache.get(shortId)
+      if (!force && cached) {
+        return {
+          shortId,
+          data: cached.value,
+          fetchedAt: cached.fetchedAt,
+          cached: true
+        }
+      }
+      const data = await requireBucklerSource().fetchPlayData(shortId)
+      const entry = playDataCache.set(shortId, data)
+      return {
+        shortId,
+        data,
+        fetchedAt: entry.fetchedAt,
+        cached: false
+      }
     }
   )
 
