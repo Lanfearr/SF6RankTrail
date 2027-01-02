@@ -2944,6 +2944,18 @@ button.chart-icon:focus-visible {
   position: relative;
 }
 
+.pro-chart .chart-sidebar {
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.22) transparent;
+}
+
+.pro-chart .chart-sidebar > * {
+  flex-shrink: 0;
+}
+
 .pro-sidebar-footer {
   display: flex;
   gap: 6px;

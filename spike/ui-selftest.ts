@@ -1748,6 +1748,54 @@ const main = async (): Promise<void> => {
       await chart.locator('.pro-chart').getAttribute('data-pro-layout-density'),
       'compact'
     )
+
+    await app.evaluate(({ BrowserWindow }) => {
+      const chartWindow = BrowserWindow.getAllWindows().find((target) =>
+        target.webContents.getURL().includes('chart.html')
+      )
+      chartWindow?.setSize(820, 360)
+    })
+    await chart.waitForFunction(
+      () => {
+        const sidebar = document.querySelector('.chart-sidebar')
+        return (
+          sidebar instanceof HTMLElement && sidebar.scrollHeight > sidebar.clientHeight
+        )
+      },
+      undefined,
+      { timeout: 5_000 }
+    )
+    await chart.locator('.chart-sidebar').hover()
+    await chart.mouse.wheel(0, 600)
+    await chart.waitForFunction(
+      () => {
+        const sidebar = document.querySelector('.chart-sidebar')
+        return sidebar instanceof HTMLElement && sidebar.scrollTop > 0
+      },
+      undefined,
+      { timeout: 5_000 }
+    )
+    const sidebarScroll = await chart.evaluate(() => {
+      const sidebar = document.querySelector('.chart-sidebar') as HTMLElement
+      const footer = document.querySelector('.pro-sidebar-footer') as HTMLElement
+      const overflowY = getComputedStyle(sidebar).overflowY
+      sidebar.scrollTop = sidebar.scrollHeight
+      const sidebarRect = sidebar.getBoundingClientRect()
+      const footerRect = footer.getBoundingClientRect()
+      return {
+        overflowY,
+        scrollTop: sidebar.scrollTop,
+        scrollHeight: sidebar.scrollHeight,
+        clientHeight: sidebar.clientHeight,
+        footerVisible:
+          footerRect.top >= sidebarRect.top - 1 && footerRect.bottom <= sidebarRect.bottom + 1
+      }
+    })
+    assert.equal(sidebarScroll.overflowY, 'auto')
+    assert.ok(sidebarScroll.scrollHeight > sidebarScroll.clientHeight)
+    assert.ok(sidebarScroll.scrollTop > 0)
+    assert.equal(sidebarScroll.footerVisible, true)
+
     const savedProLayout = await chart.evaluate(() =>
       (
         window as unknown as {

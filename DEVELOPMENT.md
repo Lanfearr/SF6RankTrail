@@ -1,7 +1,7 @@
 # SF6RankTrail 开发文档
 
 > 实时显示《街头霸王6》LP/MR 分数变化趋势的桌面应用
-> 版本：v1.10.5（技术栈已锁定）
+> 版本：v1.10.6（技术栈已锁定）
 > 状态：开发文档
 
 ---
@@ -591,6 +591,7 @@ npm run spike:m0 -- --short-id <Buckler_ID> --channel chrome --dump
 | 2027-01-02 | 阶段 3 S4：游戏进程联动 | 版本升至 1.10.3；新增 `electron/game-process.ts`（tasklist CSV 输出解析、可注入检测器与周期监控类）；`shared/systemSettings.ts` 新增游戏联动设置解析与启动/退出状态转移纯函数；设置项包括检测开关（默认关闭）、游戏启动自动显示图表、退出自动隐藏、退出后保持悬浮窗可见（覆盖隐藏）；自动显示使用 `createChartWindow({ showInactive })` 避免抢占游戏焦点，图表隐藏时保留窗口与位置数据；设置页新增“游戏联动”卡片；补充进程解析/监控 mock/状态转移与 UI 设置自测、文档 |
 | 2027-01-02 | 阶段 3 S5：应用代理与网络测试 | 版本升至 1.10.4；新增 `shared/proxySettings.ts`（代理模式、URL 校验规范化、Electron 会话代理选项与配置比较纯函数）与 `electron/network.ts`（对 `persist:sf6-buckler` 与 `defaultSession` 应用 `setProxy`，通过 Buckler 会话测试连通性与延迟，8 秒超时）；新增 `network:status`、`network:test` 与 `app:relaunch` IPC；设置页新增“网络与代理”卡片，支持跟随系统/直连/自定义 HTTP/SOCKS 代理、保存后“立即重启/下次启动生效”提示、当前生效配置与 Buckler 连接测试结果；明确外部 Chrome 登录窗口与软件更新下载不受应用代理影响；补充纯函数与 UI 自测、文档 |
 | 2027-01-02 | 阶段 3 S6：显示体验与空闲内存优化 | 版本升至 1.10.5；新增 `shared/displaySettings.ts`（独立设置窗口模式、界面缩放 80%–150% 限制/步进/持久化、DPI 百分比、工作区居中与窗口边界适配纯函数）与 `electron/idle-memory.ts`（可注入空闲检测/冷却/优化回调的周期调度类）；主进程新增独立设置窗口入口 `settings.html`/`SettingsWindowApp`、`settings:open`/`settings:close` IPC 与位置尺寸持久化，默认仍嵌入主窗口，导航进入“设置”时按配置打开独立窗口；主窗口/图表/设置窗口统一接入 Ctrl+滚轮缩放（阻止默认并同步所有窗口，`display:*` IPC 与 `ui:zoom` 广播）、Windows 高 DPI 启动参数与 `display-metrics-changed` 工作区重适配；空闲 5 分钟后清理对手段位/Play Data 缓存、30 分钟冷却并广播 `system:memoryOptimized`，设置页新增“独立窗口/缩放/DPI”和“空闲内存优化/立即优化”卡片，支持 `SF6_SCORER_DISABLE_IDLE_MEMORY=1` 测试开关；补充 `spike:phase3test` 与 UI 跨窗口缩放/设置窗口开关/内存优化自测、文档 |
+| 2027-01-02 | Pro 左侧信息栏滚动修复 | 版本升至 1.10.6；修复 Pro 图表左侧信息栏在启用额外模块或窗口较矮时内容被外层 `overflow: hidden` 裁切且无法滚动的问题：为 `.pro-chart .chart-sidebar` 增加垂直自动滚动、隐藏横向溢出并限制滚动链，子模块禁止 Flex 压缩，底部状态与“刷新/分享/布局”按钮可随内容滚入视野；UI 自测覆盖小尺寸窗口下普通滚轮滚动与底部按钮可见性 |
 
 ---
 
