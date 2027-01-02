@@ -81,6 +81,7 @@ const api: IpcApi = {
   chartSetMode: (mode) => ipcRenderer.send('chart:setMode', mode),
   chartSetAlwaysOnTop: (value) => ipcRenderer.send('chart:setAlwaysOnTop', value),
   chartSetOpacity: (value) => ipcRenderer.send('chart:setOpacity', value),
+  chartApplySizePreset: (preset) => ipcRenderer.send('chart:applySizePreset', preset),
   getActivePlayer: () => ipcRenderer.invoke('active:get'),
   setActivePlayer: (shortId) => ipcRenderer.invoke('active:set', shortId),
   onActivePlayerChanged: (listener) => {

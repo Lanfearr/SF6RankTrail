@@ -45,6 +45,7 @@ import {
   RECENT_TARGETS_SETTING_KEY,
   rememberRecentTarget
 } from '../shared/recentTargets'
+import { proWindowSizeForPreset } from '../shared/proLayout'
 import {
   ANTI_TILT_SETTING_KEYS,
   AntiTiltDetector,
@@ -1243,6 +1244,12 @@ function registerIpc(): void {
     const clamped = Math.min(1, Math.max(0.2, Number(value)))
     repo.setSetting('chartOpacity', String(clamped))
     chartWindow?.setOpacity(clamped)
+  })
+
+  ipcMain.on('chart:applySizePreset', (_event, preset: string) => {
+    const size = proWindowSizeForPreset(preset)
+    if (!size || !chartWindow || chartWindow.isDestroyed()) return
+    chartWindow.setSize(size.width, size.height)
   })
 }
 

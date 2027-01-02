@@ -681,6 +681,7 @@ export interface IpcApi {
   chartSetMode: (mode: ChartMode) => void
   chartSetAlwaysOnTop: (value: boolean) => void
   chartSetOpacity: (value: number) => void
+  chartApplySizePreset: (preset: string) => void
   getActivePlayer: () => Promise<string | null>
   setActivePlayer: (shortId: string) => Promise<void>
   onActivePlayerChanged: (listener: (shortId: string | null) => void) => () => void

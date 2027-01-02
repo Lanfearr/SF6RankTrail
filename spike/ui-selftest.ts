@@ -1308,6 +1308,59 @@ const main = async (): Promise<void> => {
       { timeout: 5_000 }
     )
 
+    // Phase 3 S1: Pro layout customization
+    assert.equal(await chart.locator('.pro-chart').getAttribute('data-pro-layout-size'), 'medium')
+    assert.equal(await chart.locator('[data-pro-module="rank"]').count(), 0)
+    assert.equal(await chart.locator('[data-pro-module="opponent"]').count(), 0)
+    await chart.click('.pro-layout-toggle')
+    await chart.waitForSelector('.pro-layout-panel', { timeout: 5_000 })
+    await chart.click('[data-layout-module="rank"] input[type="checkbox"]')
+    await chart.waitForSelector('.pro-rank-module[data-pro-module="rank"]', { timeout: 5_000 })
+    assert.ok(
+      ((await chart.textContent('.pro-rank-module')) ?? '').includes('段位/排名'),
+      'rank module should render title'
+    )
+    await chart.click('.pro-layout-toggle')
+    await chart.waitForSelector('.pro-layout-panel', { state: 'detached', timeout: 5_000 })
+    await chart.click('.pro-layout-toggle')
+    await chart.waitForSelector('.pro-layout-panel', { timeout: 5_000 })
+    await chart.click('[data-layout-module="opponent"] input[type="checkbox"]')
+    await chart.waitForSelector('.pro-opponent-module[data-pro-module="opponent"]', {
+      timeout: 5_000
+    })
+    assert.ok(
+      ((await chart.textContent('.pro-opponent-module')) ?? '').includes('最近对手'),
+      'opponent module should render title'
+    )
+    await chart.click('[data-size-preset="small"]')
+    await chart.waitForFunction(
+      () => document.querySelector('.pro-chart')?.getAttribute('data-pro-layout-size') === 'small',
+      undefined,
+      { timeout: 5_000 }
+    )
+    assert.equal(
+      await chart.locator('.pro-chart').getAttribute('data-pro-layout-density'),
+      'compact'
+    )
+    const savedProLayout = await chart.evaluate(() =>
+      (
+        window as unknown as {
+          api: { getSetting: (key: string) => Promise<string | null> }
+        }
+      ).api.getSetting('proLayout')
+    )
+    assert.ok(savedProLayout?.includes('"id":"opponent","visible":true'), 'layout should persist')
+    await chart.click('.pro-layout-reset')
+    await chart.waitForFunction(
+      () => document.querySelector('.pro-chart')?.getAttribute('data-pro-layout-size') === 'medium',
+      undefined,
+      { timeout: 5_000 }
+    )
+    assert.equal(await chart.locator('[data-pro-module="rank"]').count(), 0)
+    assert.equal(await chart.locator('[data-pro-module="opponent"]').count(), 0)
+    await chart.click('.pro-layout-toggle')
+    await chart.waitForSelector('.pro-layout-panel', { state: 'detached', timeout: 5_000 })
+
     const overlay = await window.evaluate(async () => {
       const response = await fetch('http://127.0.0.1:8765/overlay')
       const html = await response.text()

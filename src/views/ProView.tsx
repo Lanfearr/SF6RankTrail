@@ -1,5 +1,23 @@
 import { useEffect, useMemo, useState } from 'react'
-import type { Match, RatingKind, RatingPoint } from '@shared/types'
+import type { Match, MatchResult, RatingKind, RatingPoint } from '@shared/types'
+import {
+  PRO_LAYOUT_MODULES,
+  PRO_LAYOUT_SETTING_KEY,
+  PRO_SIZE_PRESETS,
+  defaultProLayout,
+  moveProLayoutModule,
+  parseProLayout,
+  proLayoutDensity,
+  serializeProLayout,
+  setProLayoutModuleVisible,
+  setProLayoutSize,
+  visibleProLayoutModules,
+  type ProLayoutConfig,
+  type ProLayoutModuleId,
+  type ProSizePreset
+} from '../../shared/proLayout'
+import { resolveRankName } from '../../shared/rank'
+import { CharacterIcon } from '../components/CharacterIcon'
 import { ProStreakView } from '../components/ProStreakView'
 import { ProWinRateView } from '../components/ProWinRateView'
 import { TrendChart } from '../components/TrendChart'
@@ -19,6 +37,11 @@ import { buildChartPoints, buildRatingDeltas } from '../lib/ratings'
 import { useAppStore } from '../store/useAppStore'
 
 const RECENT_MATCH_LIMIT = 20
+const SIZE_PRESET_ORDER: ProSizePreset[] = ['small', 'medium', 'large']
+
+function resultLabel(result: MatchResult): string {
+  return result === 'win' ? '胜' : result === 'loss' ? '负' : '平'
+}
 
 export function ProView() {
   const dashboards = useAppStore((state) => state.dashboards)
@@ -34,6 +57,8 @@ export function ProView() {
   const [busy, setBusy] = useState(false)
   const [viewMode, setViewMode] = useState<ProViewMode>(DEFAULT_PRO_VIEW_MODE)
   const [theme, setTheme] = useState<ProTheme>(DEFAULT_PRO_THEME)
+  const [layout, setLayout] = useState<ProLayoutConfig>(() => defaultProLayout())
+  const [layoutOpen, setLayoutOpen] = useState(false)
 
   const dashboard = useMemo(
     () =>
@@ -46,11 +71,13 @@ export function ProView() {
     let cancelled = false
     void Promise.all([
       window.api.getSetting('proViewMode'),
-      window.api.getSetting('proTheme')
-    ]).then(([savedMode, savedTheme]) => {
+      window.api.getSetting('proTheme'),
+      window.api.getSetting(PRO_LAYOUT_SETTING_KEY)
+    ]).then(([savedMode, savedTheme, savedLayout]) => {
       if (cancelled) return
       setViewMode(parseProViewMode(savedMode))
       setTheme(parseProTheme(savedTheme))
+      setLayout(parseProLayout(savedLayout))
     })
     return () => {
       cancelled = true
@@ -65,6 +92,31 @@ export function ProView() {
   const changeTheme = (next: ProTheme): void => {
     setTheme(next)
     void window.api.setSetting('proTheme', next)
+  }
+
+  const applyLayout = (next: ProLayoutConfig): void => {
+    setLayout(next)
+    void window.api.setSetting(PRO_LAYOUT_SETTING_KEY, serializeProLayout(next))
+  }
+
+  const changeLayoutSize = (size: ProSizePreset): void => {
+    applyLayout(setProLayoutSize(layout, size))
+    window.api.chartApplySizePreset(size)
+  }
+
+  const toggleModule = (id: ProLayoutModuleId): void => {
+    const current = layout.modules.find((entry) => entry.id === id)
+    applyLayout(setProLayoutModuleVisible(layout, id, !(current?.visible ?? false)))
+  }
+
+  const moveModule = (id: ProLayoutModuleId, direction: -1 | 1): void => {
+    applyLayout(moveProLayoutModule(layout, id, direction))
+  }
+
+  const resetLayout = (): void => {
+    const next = defaultProLayout()
+    applyLayout(next)
+    window.api.chartApplySizePreset(next.size)
   }
 
   useEffect(() => {
@@ -153,6 +205,18 @@ export function ProView() {
     [recentMatches, effectiveCharacter]
   )
 
+  const rankSnapshot = kind === 'MR' ? dashboard?.latestMr : dashboard?.latestLp
+  const rankName = useMemo(() => {
+    if (!rankSnapshot || rankSnapshot.value <= 0) return null
+    if (kind === 'MR') return resolveRankName({ mr: rankSnapshot.value })
+    return resolveRankName({
+      lp: rankSnapshot.value,
+      mr: dashboard?.latestMr?.value ?? null
+    })
+  }, [dashboard?.latestMr?.value, kind, rankSnapshot])
+
+  const latestOpponent = recentMatches[0] ?? null
+
   const session = dashboard?.session ?? null
   const sessionDelta = session ? (kind === 'LP' ? session.lpDelta : session.ratingDelta) : null
   const sessionDeltaClass =
@@ -166,15 +230,14 @@ export function ProView() {
     void refreshSession(shortId).finally(() => setBusy(false))
   }
 
-  return (
-    <div
-      className="pro pro-chart"
-      data-pro-view={viewMode}
-      data-pro-theme={theme}
-    >
-      <main className="main-panel chart-layout">
-        <aside className="session-hero chart-sidebar">
-          <div className="session-summary">
+  const visibleModules = useMemo(() => visibleProLayoutModules(layout), [layout])
+  const density = proLayoutDensity(layout)
+
+  const renderModule = (id: ProLayoutModuleId) => {
+    switch (id) {
+      case 'summary':
+        return (
+          <div className="session-summary" data-pro-module="summary" key={id}>
             <div className="session-line">
               <div className={`session-gain ${sessionDeltaClass}`}>{sessionDeltaText}</div>
               <span className="session-kind">{kind}</span>
@@ -186,8 +249,10 @@ export function ProView() {
                 : '0 场 · 0W 0L'}
             </div>
           </div>
-
-          <div className="toolbar chart-controls">
+        )
+      case 'rating':
+        return (
+          <div className="toolbar chart-controls" data-pro-module="rating" key={id}>
             <div className="pills">
               {(['MR', 'LP'] as const).map((value) => (
                 <button
@@ -212,8 +277,10 @@ export function ProView() {
               ))}
             </select>
           </div>
-
-          <div className="pro-view-controls">
+        )
+      case 'viewControls':
+        return (
+          <div className="pro-view-controls" data-pro-module="viewControls" key={id}>
             <div className="pills pro-view-pills" role="group" aria-label="Pro 视图">
               {PRO_VIEW_MODES.map((entry) => (
                 <button
@@ -257,8 +324,10 @@ export function ProView() {
               })}
             </div>
           </div>
-
-          <div className="stats-inline chart-stats">
+        )
+      case 'stats':
+        return (
+          <div className="stats-inline chart-stats" data-pro-module="stats" key={id}>
             {viewMode === 'trend' ? (
               <>
                 <div className="chart-stat">
@@ -328,18 +397,87 @@ export function ProView() {
               </>
             )}
           </div>
-
-          <div className="chart-status">
+        )
+      case 'rank':
+        return (
+          <div className="pro-extra-module pro-rank-module" data-pro-module="rank" key={id}>
+            <div className="pro-module-title">段位/排名</div>
+            {rankName ? (
+              <div className="pro-module-body">
+                <strong className="pro-rank-name">{rankName}</strong>
+                <span className="muted">
+                  {kind} {rankSnapshot?.value.toLocaleString() ?? '—'}
+                  {rankSnapshot?.character ? ` · ${rankSnapshot.character}` : ''}
+                </span>
+              </div>
+            ) : (
+              <span className="muted">暂无段位数据</span>
+            )}
+          </div>
+        )
+      case 'opponent':
+        return (
+          <div className="pro-extra-module pro-opponent-module" data-pro-module="opponent" key={id}>
+            <div className="pro-module-title">最近对手</div>
+            {latestOpponent ? (
+              <div className="pro-module-body pro-opponent-body">
+                <CharacterIcon name={latestOpponent.oppChar} result={latestOpponent.result} />
+                <div className="pro-opponent-meta">
+                  <strong>
+                    {latestOpponent.opponentName ?? latestOpponent.opponentId ?? '未知对手'}
+                  </strong>
+                  <span className="muted">
+                    {latestOpponent.oppChar ?? '—'} · {resultLabel(latestOpponent.result)}
+                    {latestOpponent.oppMr && latestOpponent.oppMr > 0
+                      ? ` · MR ${latestOpponent.oppMr.toLocaleString()}`
+                      : latestOpponent.oppLp && latestOpponent.oppLp > 0
+                        ? ` · LP ${latestOpponent.oppLp.toLocaleString()}`
+                        : ''}
+                  </span>
+                </div>
+              </div>
+            ) : (
+              <span className="muted">暂无对局</span>
+            )}
+          </div>
+        )
+      case 'status':
+        return (
+          <div className="chart-status" data-pro-module="status" key={id}>
             <span className="status">
               {sync.state}
               {sync.message ? ` · ${sync.message}` : ''}
             </span>
             <span className="muted">{shortId ?? '未选择账号'}</span>
           </div>
+        )
+    }
+  }
 
-          <button className="chip session-refresh" disabled={!shortId || busy} onClick={refresh}>
-            刷新
-          </button>
+  return (
+    <div
+      className={`pro pro-chart pro-size-${layout.size}`}
+      data-pro-view={viewMode}
+      data-pro-theme={theme}
+      data-pro-layout-size={layout.size}
+      data-pro-layout-density={density}
+    >
+      <main className="main-panel chart-layout">
+        <aside className="session-hero chart-sidebar">
+          {visibleModules.map(renderModule)}
+          <div className="pro-sidebar-footer">
+            <button className="chip session-refresh" disabled={!shortId || busy} onClick={refresh}>
+              刷新
+            </button>
+            <button
+              className={layoutOpen ? 'chip pro-layout-toggle active' : 'chip pro-layout-toggle'}
+              type="button"
+              aria-expanded={layoutOpen}
+              onClick={() => setLayoutOpen((open) => !open)}
+            >
+              布局
+            </button>
+          </div>
         </aside>
 
         <section className="chart-column">
@@ -363,6 +501,84 @@ export function ProView() {
           )}
         </section>
       </main>
+
+      {layoutOpen && (
+        <div className="pro-layout-panel" role="dialog" aria-label="Pro 布局设置">
+          <div className="pro-layout-header">
+            <strong>Pro 布局</strong>
+            <button className="chip" type="button" onClick={() => setLayoutOpen(false)}>
+              完成
+            </button>
+          </div>
+
+          <div className="pro-layout-section">
+            <span className="pro-layout-label">尺寸预设</span>
+            <div className="pills pro-layout-size-pills" role="group" aria-label="Pro 尺寸预设">
+              {SIZE_PRESET_ORDER.map((preset) => {
+                const active = layout.size === preset
+                return (
+                  <button
+                    key={preset}
+                    type="button"
+                    aria-pressed={active}
+                    className={active ? 'pill active' : 'pill'}
+                    data-size-preset={preset}
+                    onClick={() => changeLayoutSize(preset)}
+                  >
+                    {PRO_SIZE_PRESETS[preset].label}
+                  </button>
+                )
+              })}
+            </div>
+          </div>
+
+          <div className="pro-layout-section">
+            <span className="pro-layout-label">模块</span>
+            <ul className="pro-layout-module-list">
+              {layout.modules.map((module, index) => {
+                const meta = PRO_LAYOUT_MODULES.find((entry) => entry.id === module.id)
+                const label = meta?.label ?? module.id
+                return (
+                  <li key={module.id} data-layout-module={module.id}>
+                    <label>
+                      <input
+                        type="checkbox"
+                        checked={module.visible}
+                        onChange={() => toggleModule(module.id)}
+                      />
+                      <span>{label}</span>
+                    </label>
+                    <div className="pro-layout-move">
+                      <button
+                        type="button"
+                        className="chip"
+                        disabled={index === 0}
+                        aria-label={`上移${label}`}
+                        onClick={() => moveModule(module.id, -1)}
+                      >
+                        ↑
+                      </button>
+                      <button
+                        type="button"
+                        className="chip"
+                        disabled={index === layout.modules.length - 1}
+                        aria-label={`下移${label}`}
+                        onClick={() => moveModule(module.id, 1)}
+                      >
+                        ↓
+                      </button>
+                    </div>
+                  </li>
+                )
+              })}
+            </ul>
+          </div>
+
+          <button className="btn small pro-layout-reset" type="button" onClick={resetLayout}>
+            重置默认布局
+          </button>
+        </div>
+      )}
     </div>
   )
 }
