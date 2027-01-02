@@ -1,3 +1,5 @@
+import type { AppProxyConfig } from './proxySettings'
+
 export type MatchResult = 'win' | 'loss' | 'draw'
 export type BattleMode = 'rank' | 'casual' | 'custom' | 'hub' | 'tournament' | 'unknown'
 export type RatingKind = 'LP' | 'MR'
@@ -610,6 +612,21 @@ export interface UpdateInstallResult {
   message?: string
 }
 
+export interface ProxyStatus {
+  applied: AppProxyConfig
+  saved: AppProxyConfig
+  restartRequired: boolean
+}
+
+export interface NetworkTestResult {
+  ok: boolean
+  status: number | null
+  latencyMs: number | null
+  message: string
+  testedAt: number
+  usedProxy: AppProxyConfig
+}
+
 export interface IpcApi {
   authLogin: (input: PlayerInput) => Promise<LoginResult>
   authStatus: () => Promise<{ loggedIn: boolean; shortId?: string }>
@@ -689,6 +706,9 @@ export interface IpcApi {
   chartApplySizePreset: (preset: string) => void
   copyImageToClipboard: (png: Uint8Array) => Promise<ShareImageResult>
   saveShareImage: (png: Uint8Array, defaultName?: string) => Promise<ExportResult>
+  networkStatus: () => Promise<ProxyStatus>
+  testNetwork: () => Promise<NetworkTestResult>
+  relaunchApp: () => void
   getActivePlayer: () => Promise<string | null>
   setActivePlayer: (shortId: string) => Promise<void>
   onActivePlayerChanged: (listener: (shortId: string | null) => void) => () => void

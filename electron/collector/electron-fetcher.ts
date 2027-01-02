@@ -1,5 +1,6 @@
 import { session, type Session } from 'electron'
 import { readFile } from 'node:fs/promises'
+import { BUCKLER_SESSION_PARTITION } from '../../shared/proxySettings'
 import type {
   BattleMode,
   CurrentRating,
@@ -30,7 +31,7 @@ import {
 } from './parser'
 import { isRetryableStatus, parseRetryAfter, retryDelayMs } from './retry'
 
-const PARTITION = 'persist:sf6-buckler'
+const PARTITION = BUCKLER_SESSION_PARTITION
 const MAX_BACKFILL_PAGES = 200
 const PAGE_DELAY_MS = 600
 const MAX_ATTEMPTS = 3

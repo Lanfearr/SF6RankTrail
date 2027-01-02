@@ -33,12 +33,14 @@ import type {
   LoginResult,
   Match,
   MatchQuery,
+  NetworkTestResult,
   OpponentLeagueCharacter,
   OpponentLeagueInfo,
   Player,
   PlayerInput,
   PlayerPlayData,
   PlayerPlayDataResult,
+  ProxyStatus,
   RatingKind,
   RatingPoint,
   RatingQuery,
@@ -77,7 +79,14 @@ import {
   shouldShowChartForGameTransition,
   shouldStartHidden
 } from '../shared/systemSettings'
+import {
+  parseProxyConfig,
+  proxyConfigEquals,
+  type AppProxyConfig,
+  DEFAULT_PROXY_CONFIG
+} from '../shared/proxySettings'
 import { GameProcessMonitor, createTasklistDetector } from './game-process'
+import { applyAppProxy, testBucklerConnection } from './network'
 import { TRAY_ICON_DATA_URL } from './trayIcon'
 import {
   ANTI_TILT_SETTING_KEYS,
@@ -124,6 +133,7 @@ let antiTiltWindow: BrowserWindow | null = null
 let tray: Tray | null = null
 let gameMonitor: GameProcessMonitor | null = null
 let gameRunning = false
+let appliedProxyConfig: AppProxyConfig = { ...DEFAULT_PROXY_CONFIG }
 const antiTiltDetectors = new Map<string, AntiTiltDetector>()
 let repo: Repository
 let database: Db
@@ -419,6 +429,19 @@ function hideChartWindow(): void {
 
 function readGameAutomationConfig() {
   return parseGameAutomationConfig((key) => repo.getSetting(key))
+}
+
+function readSavedProxyConfig(): AppProxyConfig {
+  return parseProxyConfig((key) => repo.getSetting(key))
+}
+
+function proxyStatus(): ProxyStatus {
+  const saved = readSavedProxyConfig()
+  return {
+    applied: appliedProxyConfig,
+    saved,
+    restartRequired: !proxyConfigEquals(saved, appliedProxyConfig)
+  }
 }
 
 function handleGameRunningChange(running: boolean): void {
@@ -1458,6 +1481,37 @@ function registerIpc(): void {
       }
     }
   )
+
+  ipcMain.handle('network:status', async (): Promise<ProxyStatus> => proxyStatus())
+
+  ipcMain.handle('network:test', async (): Promise<NetworkTestResult> => {
+    if (process.env.SF6_SCORER_NETWORK_TEST_MOCK === 'ok') {
+      return {
+        ok: true,
+        status: 200,
+        latencyMs: 42,
+        message: '连接正常（测试模拟）',
+        testedAt: Date.now(),
+        usedProxy: appliedProxyConfig
+      }
+    }
+    if (process.env.SF6_SCORER_NETWORK_TEST_MOCK === 'fail') {
+      return {
+        ok: false,
+        status: null,
+        latencyMs: null,
+        message: '模拟网络失败',
+        testedAt: Date.now(),
+        usedProxy: appliedProxyConfig
+      }
+    }
+    return testBucklerConnection(appliedProxyConfig)
+  })
+
+  ipcMain.on('app:relaunch', () => {
+    app.relaunch()
+    app.quit()
+  })
 }
 
 app.whenReady().then(async () => {
@@ -1471,6 +1525,14 @@ app.whenReady().then(async () => {
   if (opened.migrated) repo.rebuildAllSessions()
   activeShortId = repo.getSetting('activeShortId')
   resolveActiveShortId()
+  appliedProxyConfig = readSavedProxyConfig()
+  if (process.env.SF6_SCORER_DISABLE_PROXY !== '1') {
+    try {
+      await applyAppProxy(appliedProxyConfig)
+    } catch (error) {
+      console.error('proxy setup failed:', error)
+    }
+  }
   hub = new RealtimeHub()
   overlay = new OverlayServer(OVERLAY_PORT)
 

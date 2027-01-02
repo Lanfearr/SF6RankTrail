@@ -46,6 +46,17 @@ import {
   GameProcessMonitor,
   parseTasklistOutput
 } from '../electron/game-process'
+import {
+  BUCKLER_SESSION_PARTITION,
+  PROXY_MODE_SETTING_KEY,
+  PROXY_URL_SETTING_KEY,
+  describeProxyConfig,
+  normalizeProxyUrl,
+  parseProxyConfig,
+  parseProxyMode,
+  proxyConfigEquals,
+  toSessionProxyOptions
+} from '../shared/proxySettings'
 
 const testProLayout = (): void => {
   const defaults = defaultProLayout()
@@ -379,6 +390,89 @@ const testGameProcessMonitor = async (): Promise<void> => {
   failing.stop()
 }
 
+const testProxySettings = (): void => {
+  assert.equal(BUCKLER_SESSION_PARTITION, 'persist:sf6-buckler')
+  assert.equal(PROXY_MODE_SETTING_KEY, 'proxyMode')
+  assert.equal(PROXY_URL_SETTING_KEY, 'proxyUrl')
+  assert.equal(parseProxyMode('direct'), 'direct')
+  assert.equal(parseProxyMode('custom'), 'custom')
+  assert.equal(parseProxyMode('other'), 'system')
+  assert.equal(parseProxyMode(null), 'system')
+
+  assert.equal(normalizeProxyUrl('127.0.0.1:7890'), 'http://127.0.0.1:7890')
+  assert.equal(normalizeProxyUrl('http://127.0.0.1:7890'), 'http://127.0.0.1:7890')
+  assert.equal(normalizeProxyUrl('HTTP://LOCALHOST:8080/'), 'http://localhost:8080')
+  assert.equal(normalizeProxyUrl('socks5://127.0.0.1:1080'), 'socks5://127.0.0.1:1080')
+  assert.equal(normalizeProxyUrl('socks4://127.0.0.1:1080'), 'socks4://127.0.0.1:1080')
+  assert.equal(normalizeProxyUrl(''), null)
+  assert.equal(normalizeProxyUrl('   '), null)
+  assert.equal(normalizeProxyUrl('ftp://127.0.0.1:21'), null)
+  assert.equal(normalizeProxyUrl('http://127.0.0.1'), null)
+  assert.equal(normalizeProxyUrl('http://user:pass@127.0.0.1:8080'), null)
+  assert.equal(normalizeProxyUrl('http://127.0.0.1:8080/path'), null)
+  assert.equal(normalizeProxyUrl('http://127.0.0.1:99999'), null)
+  assert.equal(normalizeProxyUrl('not a url'), null)
+
+  const getter = (values: Record<string, string>): ((key: string) => string | null) => {
+    return (key) => values[key] ?? null
+  }
+  assert.deepEqual(parseProxyConfig(getter({})), { mode: 'system', proxyUrl: '' })
+  assert.deepEqual(parseProxyConfig(getter({ proxyMode: 'direct' })), {
+    mode: 'direct',
+    proxyUrl: ''
+  })
+  assert.deepEqual(
+    parseProxyConfig(
+      getter({ proxyMode: 'custom', proxyUrl: 'socks5://127.0.0.1:1080' })
+    ),
+    { mode: 'custom', proxyUrl: 'socks5://127.0.0.1:1080' }
+  )
+  assert.deepEqual(
+    parseProxyConfig(getter({ proxyMode: 'custom', proxyUrl: 'bad proxy' })),
+    { mode: 'system', proxyUrl: '' }
+  )
+  assert.deepEqual(parseProxyConfig(getter({ proxyMode: 'custom' })), {
+    mode: 'system',
+    proxyUrl: ''
+  })
+
+  assert.deepEqual(toSessionProxyOptions({ mode: 'system', proxyUrl: '' }), {
+    mode: 'system'
+  })
+  assert.deepEqual(toSessionProxyOptions({ mode: 'direct', proxyUrl: '' }), {
+    mode: 'direct'
+  })
+  assert.deepEqual(
+    toSessionProxyOptions({ mode: 'custom', proxyUrl: 'http://127.0.0.1:7890' }),
+    {
+      mode: 'fixed_servers',
+      proxyRules: 'http://127.0.0.1:7890',
+      proxyBypassRules: '<local>'
+    }
+  )
+
+  assert.equal(
+    proxyConfigEquals(
+      { mode: 'custom', proxyUrl: 'http://127.0.0.1:7890' },
+      { mode: 'custom', proxyUrl: 'http://127.0.0.1:7890' }
+    ),
+    true
+  )
+  assert.equal(
+    proxyConfigEquals(
+      { mode: 'system', proxyUrl: '' },
+      { mode: 'direct', proxyUrl: '' }
+    ),
+    false
+  )
+  assert.equal(describeProxyConfig({ mode: 'system', proxyUrl: '' }), '跟随系统代理')
+  assert.equal(describeProxyConfig({ mode: 'direct', proxyUrl: '' }), '不使用代理')
+  assert.equal(
+    describeProxyConfig({ mode: 'custom', proxyUrl: 'http://127.0.0.1:7890' }),
+    '自定义代理（http://127.0.0.1:7890）'
+  )
+}
+
 const main = async (): Promise<void> => {
   testProLayout()
   testShareCard()
@@ -386,6 +480,7 @@ const main = async (): Promise<void> => {
   testSystemSettings()
   testGameAutomation()
   await testGameProcessMonitor()
+  testProxySettings()
   console.log('[phase3-selftest] OK')
 }
 

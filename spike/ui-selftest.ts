@@ -371,7 +371,9 @@ const main = async (): Promise<void> => {
       SF6_SCORER_DISABLE_SINGLE_INSTANCE: '1',
       SF6_SCORER_DISABLE_TRAY: '1',
       SF6_SCORER_DISABLE_LOGIN_ITEM: '1',
-      SF6_SCORER_DISABLE_GAME_DETECT: '1'
+      SF6_SCORER_DISABLE_GAME_DETECT: '1',
+      SF6_SCORER_DISABLE_PROXY: '1',
+      SF6_SCORER_NETWORK_TEST_MOCK: 'ok'
     }
   })
   try {
@@ -1107,6 +1109,67 @@ const main = async (): Promise<void> => {
       ])
     })
     assert.deepEqual(resetGameSettings, ['0', '0'])
+
+    // Phase 3 S5: app proxy and network test
+    await window.waitForSelector('.network-proxy-card', { timeout: 5_000 })
+    assert.equal(await window.locator('.proxy-mode-select').inputValue(), 'system')
+    await window.locator('.proxy-mode-select').selectOption('custom')
+    await window.locator('.proxy-url-input').fill('127.0.0.1:7890')
+    await window.click('.proxy-save-btn')
+    await window.waitForSelector('.proxy-restart-prompt', { timeout: 5_000 })
+    assert.equal(await window.locator('.proxy-url-input').inputValue(), 'http://127.0.0.1:7890')
+    const savedProxy = await window.evaluate(() => {
+      const api = (
+        window as unknown as {
+          api: {
+            getSetting: (key: string) => Promise<string | null>
+            networkStatus: () => Promise<{
+              applied: { mode: string; proxyUrl: string }
+              saved: { mode: string; proxyUrl: string }
+              restartRequired: boolean
+            }>
+          }
+        }
+      ).api
+      return Promise.all([
+        api.getSetting('proxyMode'),
+        api.getSetting('proxyUrl'),
+        api.networkStatus()
+      ])
+    })
+    assert.equal(savedProxy[0], 'custom')
+    assert.equal(savedProxy[1], 'http://127.0.0.1:7890')
+    assert.equal(savedProxy[2].saved.mode, 'custom')
+    assert.equal(savedProxy[2].saved.proxyUrl, 'http://127.0.0.1:7890')
+    assert.equal(savedProxy[2].applied.mode, 'system')
+    assert.equal(savedProxy[2].restartRequired, true)
+    await window.click('.network-test-btn')
+    await window.waitForSelector('.network-test-result[data-network-ok="true"]', {
+      timeout: 5_000
+    })
+    assert.ok(((await window.textContent('.network-test-result')) ?? '').includes('42 ms'))
+    await window.click('.proxy-restart-later')
+    await window.waitForSelector('.proxy-restart-prompt', { state: 'detached', timeout: 5_000 })
+    await window.locator('.proxy-mode-select').selectOption('system')
+    await window.click('.proxy-save-btn')
+    const resetProxy = await window.evaluate(() => {
+      const api = (
+        window as unknown as {
+          api: {
+            getSetting: (key: string) => Promise<string | null>
+            networkStatus: () => Promise<{
+              applied: { mode: string; proxyUrl: string }
+              saved: { mode: string; proxyUrl: string }
+              restartRequired: boolean
+            }>
+          }
+        }
+      ).api
+      return Promise.all([api.getSetting('proxyMode'), api.networkStatus()])
+    })
+    assert.equal(resetProxy[0], 'system')
+    assert.equal(resetProxy[1].restartRequired, false)
+    assert.equal(await window.locator('.proxy-restart-prompt').count(), 0)
     await window.click('.card:has-text("自动备份") button:has-text("立即备份")')
     await window.waitForFunction(
       () => document.querySelector('.toast')?.textContent?.startsWith('已备份到'),

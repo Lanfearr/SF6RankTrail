@@ -2,9 +2,19 @@ import { useEffect, useMemo, useState } from 'react'
 import type {
   AutoBackupStatus,
   ChartMode,
+  NetworkTestResult,
+  ProxyStatus,
   UpdateCheckResult,
   UpdateProgress
 } from '@shared/types'
+import {
+  PROXY_MODE_SETTING_KEY,
+  PROXY_URL_SETTING_KEY,
+  describeProxyConfig,
+  normalizeProxyUrl,
+  parseProxyMode,
+  type ProxyMode
+} from '@shared/proxySettings'
 import { parseRecentTargets, RECENT_TARGETS_SETTING_KEY } from '@shared/recentTargets'
 import {
   AUTO_LAUNCH_SETTING_KEY,
@@ -71,6 +81,12 @@ export function SettingsPage() {
   const [gameAutoShow, setGameAutoShow] = useState(true)
   const [gameAutoHide, setGameAutoHide] = useState(true)
   const [gameKeepOverlay, setGameKeepOverlay] = useState(false)
+  const [proxyMode, setProxyMode] = useState<ProxyMode>('system')
+  const [proxyUrl, setProxyUrl] = useState('')
+  const [proxyStatus, setProxyStatus] = useState<ProxyStatus | null>(null)
+  const [proxyPromptDismissed, setProxyPromptDismissed] = useState(false)
+  const [networkTest, setNetworkTest] = useState<NetworkTestResult | null>(null)
+  const [testingNetwork, setTestingNetwork] = useState(false)
   const [autoBackup, setAutoBackup] = useState(true)
   const [backupStatus, setBackupStatus] = useState<AutoBackupStatus | null>(null)
   const [busy, setBusy] = useState(false)
@@ -154,6 +170,14 @@ export function SettingsPage() {
       setGameAutoHide(parseBooleanSetting(hideValue, true))
       setGameKeepOverlay(parseBooleanSetting(keepValue))
     })
+    void Promise.all([
+      window.api.getSetting(PROXY_MODE_SETTING_KEY),
+      window.api.getSetting(PROXY_URL_SETTING_KEY)
+    ]).then(([modeValue, urlValue]) => {
+      setProxyMode(parseProxyMode(modeValue))
+      setProxyUrl(urlValue ?? '')
+    })
+    void window.api.networkStatus().then(setProxyStatus)
     void Promise.all([
       window.api.getSetting('antiTiltEnabled'),
       window.api.getSetting('antiTiltThreshold'),
@@ -309,6 +333,43 @@ export function SettingsPage() {
   const applyGameKeepOverlay = async (value: boolean): Promise<void> => {
     setGameKeepOverlay(value)
     await window.api.setSetting(GAME_KEEP_OVERLAY_SETTING_KEY, value ? '1' : '0')
+  }
+
+  const saveProxy = async (): Promise<void> => {
+    let nextUrl = proxyUrl.trim()
+    if (proxyMode === 'custom') {
+      const normalized = normalizeProxyUrl(proxyUrl)
+      if (!normalized) {
+        setMessage('请输入有效的代理地址，例如 http://127.0.0.1:7890')
+        return
+      }
+      nextUrl = normalized
+      setProxyUrl(normalized)
+    }
+    await window.api.setSetting(PROXY_MODE_SETTING_KEY, proxyMode)
+    await window.api.setSetting(PROXY_URL_SETTING_KEY, nextUrl)
+    const nextStatus = await window.api.networkStatus()
+    setProxyStatus(nextStatus)
+    setProxyPromptDismissed(false)
+    setMessage(nextStatus.restartRequired ? '代理设置已保存，重启应用后生效' : '代理设置已保存')
+  }
+
+  const runNetworkTest = async (): Promise<void> => {
+    setTestingNetwork(true)
+    try {
+      setNetworkTest(await window.api.testNetwork())
+    } catch (error) {
+      setNetworkTest({
+        ok: false,
+        status: null,
+        latencyMs: null,
+        message: error instanceof Error ? error.message : String(error),
+        testedAt: Date.now(),
+        usedProxy: proxyStatus?.applied ?? { mode: 'system', proxyUrl: '' }
+      })
+    } finally {
+      setTestingNetwork(false)
+    }
   }
 
   const checkUpdates = async (): Promise<void> => {
@@ -748,6 +809,102 @@ export function SettingsPage() {
           </div>
           <p className="muted small">
             每 3 秒通过系统 tasklist 检测进程，不读取或修改游戏。检测关闭时以上联动均不生效。
+          </p>
+        </section>
+
+        <section className="card network-proxy-card">
+          <div className="card-header">
+            <h2>网络与代理</h2>
+            <span className="badge">Buckler 同步</span>
+          </div>
+          <div className="row">
+            <label className="label">代理模式</label>
+            <select
+              className="select proxy-mode-select"
+              value={proxyMode}
+              onChange={(event) => setProxyMode(event.target.value as ProxyMode)}
+            >
+              <option value="system">跟随系统代理</option>
+              <option value="direct">不使用代理</option>
+              <option value="custom">自定义代理</option>
+            </select>
+          </div>
+          <div className="row">
+            <label className="label">代理地址</label>
+            <input
+              className="input proxy-url-input"
+              disabled={proxyMode !== 'custom'}
+              placeholder="http://127.0.0.1:7890 或 socks5://127.0.0.1:1080"
+              value={proxyUrl}
+              onChange={(event) => setProxyUrl(event.target.value)}
+            />
+          </div>
+          <div className="button-row">
+            <button className="btn primary proxy-save-btn" onClick={() => void saveProxy()}>
+              保存代理设置
+            </button>
+            <button
+              className="btn network-test-btn"
+              disabled={testingNetwork}
+              onClick={() => void runNetworkTest()}
+            >
+              {testingNetwork ? '测试中…' : '测试 Buckler 连接'}
+            </button>
+          </div>
+
+          {proxyStatus && (
+            <div className="proxy-status-line">
+              <span className="muted small">
+                当前生效：{describeProxyConfig(proxyStatus.applied)}
+              </span>
+              {proxyStatus.restartRequired && <span className="badge active">待重启</span>}
+            </div>
+          )}
+
+          {proxyStatus?.restartRequired && !proxyPromptDismissed && (
+            <div className="proxy-restart-prompt" role="status">
+              <span>代理设置已保存，重启应用后生效。</span>
+              <div className="button-row">
+                <button
+                  className="btn primary small proxy-restart-now"
+                  onClick={() => window.api.relaunchApp()}
+                >
+                  立即重启
+                </button>
+                <button
+                  className="btn small proxy-restart-later"
+                  onClick={() => {
+                    setProxyPromptDismissed(true)
+                    setMessage('代理设置将在下次启动时生效')
+                  }}
+                >
+                  稍后（下次启动生效）
+                </button>
+              </div>
+            </div>
+          )}
+
+          {networkTest && (
+            <div
+              className={
+                networkTest.ok
+                  ? 'network-test-result ok'
+                  : 'network-test-result error'
+              }
+              data-network-ok={networkTest.ok ? 'true' : 'false'}
+            >
+              <strong>{networkTest.ok ? '连接正常' : '连接失败'}</strong>
+              <span>
+                {networkTest.ok
+                  ? `HTTP ${networkTest.status ?? '—'} · ${networkTest.latencyMs ?? '—'} ms`
+                  : networkTest.message}
+              </span>
+            </div>
+          )}
+
+          <p className="muted small">
+            代理仅作用于应用内 Buckler 同步与网络测试使用的 Electron 会话；外部 Chrome 登录窗口使用
+            Chrome 自身代理设置，软件更新下载使用系统网络，均不受此设置影响。
           </p>
         </section>
 
