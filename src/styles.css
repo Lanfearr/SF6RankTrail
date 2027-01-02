@@ -2446,3 +2446,128 @@ button.chart-icon:focus-visible {
 .review-tag-option button:hover {
   color: #fca5a5;
 }
+
+.report-filter-bar {
+  margin-bottom: 0;
+}
+
+.report-date-range {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.report-date-range input,
+.report-filter-field select {
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: #12121a;
+  color: inherit;
+  border-radius: 8px;
+  padding: 5px 8px;
+  font-size: 12px;
+  color-scheme: dark;
+}
+
+.report-filter-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: #9ca3af;
+}
+
+.report-range-summary {
+  font-size: 12px;
+  margin: -2px 0 4px;
+}
+
+.report-tabs {
+  margin-bottom: 12px;
+}
+
+.report-tab-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.report-section {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.report-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  border: 1px solid rgba(239, 68, 68, 0.45);
+  background: rgba(239, 68, 68, 0.08);
+  color: #fca5a5;
+  border-radius: 10px;
+  padding: 10px 12px;
+  font-size: 12px;
+}
+
+.report-net-card,
+.report-latest-card {
+  gap: 12px;
+}
+
+.report-character-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 10px;
+}
+
+.report-character-card {
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.025);
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.report-character-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.report-character-deltas {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.report-character-deltas > div {
+  display: grid;
+  grid-template-columns: 30px auto 1fr;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 12px;
+}
+
+.report-character-deltas span:first-child {
+  color: #9ca3af;
+}
+
+.report-character-deltas .muted {
+  text-align: right;
+  font-size: 11px;
+}
+
+.report-placeholder {
+  min-height: 160px;
+  align-items: center;
+  justify-content: center;
+}
+
+.report-latest-card .kv-list strong .muted {
+  font-weight: 400;
+  font-size: 11px;
+  margin-left: 6px;
+}

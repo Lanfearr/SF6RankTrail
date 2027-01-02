@@ -381,6 +381,7 @@ const main = async (): Promise<void> => {
       '角色统计',
       '对手分析',
       '赛季报告',
+      '报告',
       '数据导出 / 备份',
       '数据同步',
       '设置'
@@ -588,6 +589,84 @@ const main = async (): Promise<void> => {
     assert.ok((await ryuSeason.textContent())?.includes('1W 1L'))
     assert.ok((await ryuSeason.textContent())?.includes('1,800 → 1,810'))
     assert.ok((await ryuSeason.textContent())?.includes('12,000 → 12,025'))
+
+    await window.click('.nav-item:text-is("报告")')
+    await window.waitForSelector('.report-page', { timeout: 5_000 })
+    assert.equal(await window.textContent('.page-title'), '报告')
+    assert.equal(
+      await window.textContent('.report-preset-pills .pill.active'),
+      '最近 7 天'
+    )
+    const reportSelects = window.locator('.report-filter-bar select')
+    assert.equal(await reportSelects.nth(0).inputValue(), 'rank')
+    assert.equal(await reportSelects.nth(1).inputValue(), 'all')
+    await window.waitForSelector('.period-report', { timeout: 5_000 })
+    assert.equal(
+      await window.locator('.period-report').getAttribute('data-matches'),
+      '5'
+    )
+    assert.equal(
+      await window.locator('.period-report').getAttribute('data-prev-matches'),
+      '0'
+    )
+    const periodText = (await window.textContent('.period-report')) ?? ''
+    assert.ok(periodText.includes('60%'))
+    assert.equal(await window.locator('.report-character-card').count(), 3)
+    const ryuPeriod = (await window
+      .locator('.report-character-card[data-character="Ryu"]')
+      .textContent()) ?? ''
+    assert.ok(ryuPeriod.includes('+10'))
+    assert.ok(ryuPeriod.includes('1,800 → 1,810'))
+    assert.ok(ryuPeriod.includes('+25'))
+    const cammyPeriod = (await window
+      .locator('.report-character-card[data-character="Cammy"]')
+      .textContent()) ?? ''
+    assert.ok(cammyPeriod.includes('+15'))
+    assert.ok(cammyPeriod.includes('+50'))
+
+    await window.click('.report-tabs button:has-text("胜率报告")')
+    await window.waitForSelector('.winrate-report', { timeout: 5_000 })
+    assert.equal(
+      await window.locator('.winrate-report').getAttribute('data-matches'),
+      '5'
+    )
+    assert.equal(await window.locator('.winrate-report').getAttribute('data-wins'), '3')
+    assert.equal(await window.locator('.winrate-report').getAttribute('data-losses'), '2')
+    const winRateText = (await window.textContent('.winrate-report')) ?? ''
+    assert.ok(winRateText.includes('60%'))
+    assert.ok(winRateText.includes('连胜 1'))
+    assert.ok(winRateText.includes('1,850'))
+    assert.ok(winRateText.includes('12,175'))
+
+    await window.click('.report-preset-pills button:has-text("自定义")')
+    await window.waitForSelector('input[aria-label="开始日期"]', { timeout: 5_000 })
+    assert.ok(
+      ((await window.textContent('.report-error')) ?? '').includes('请选择开始和结束日期')
+    )
+    await window.locator('input[aria-label="开始日期"]').fill('2026-01-10')
+    await window.locator('input[aria-label="结束日期"]').fill('2026-01-01')
+    await window.waitForFunction(
+      () => document.querySelector('.report-error')?.textContent?.includes('结束日期不能早于开始日期'),
+      undefined,
+      { timeout: 5_000 }
+    )
+    await window.locator('input[aria-label="开始日期"]').fill('2025-12-01')
+    await window.locator('input[aria-label="结束日期"]').fill('2026-01-15')
+    await window.waitForFunction(
+      () => document.querySelector('.report-error')?.textContent?.includes('不能超过 30 天'),
+      undefined,
+      { timeout: 5_000 }
+    )
+    await window.click('.report-preset-pills button:has-text("最近 7 天")')
+    await window.waitForSelector('.winrate-report', { timeout: 5_000 })
+    await reportSelects.nth(1).selectOption('Ryu')
+    await window.waitForFunction(
+      () => document.querySelector('.winrate-report')?.getAttribute('data-matches') === '2',
+      undefined,
+      { timeout: 5_000 }
+    )
+    assert.equal(await window.locator('.winrate-report').getAttribute('data-wins'), '1')
+    assert.equal(await window.locator('.winrate-report').getAttribute('data-losses'), '1')
 
     await window.click('.nav-item:has-text("数据导出 / 备份")')
     await window.waitForSelector('.export-card', { timeout: 5_000 })

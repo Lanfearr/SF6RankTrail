@@ -1443,7 +1443,7 @@ export class Repository {
     const clauses = ['short_id = ?', 'played_at >= ?', 'played_at < ?']
     const params: Array<string | number> = [filter.shortId, filter.from, filter.to]
     if (filter.mode) {
-      clauses.push('mode = ?')
+      clauses.push("COALESCE(mode, 'rank') = ?")
       params.push(filter.mode)
     }
     if (filter.character) {

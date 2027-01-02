@@ -10,6 +10,7 @@ import { OpponentDetailPage } from './pages/OpponentDetailPage'
 import { OpponentsPage } from './pages/OpponentsPage'
 import { OverviewPage } from './pages/OverviewPage'
 import { ProgressPage } from './pages/ProgressPage'
+import { ReportPage } from './pages/ReportPage'
 import { SeasonPage } from './pages/SeasonPage'
 import { SessionsPage } from './pages/SessionsPage'
 import { SettingsPage } from './pages/SettingsPage'
@@ -25,6 +26,7 @@ type Page =
   | 'opponents'
   | 'opponent'
   | 'season'
+  | 'report'
   | 'export'
   | 'diagnostics'
   | 'settings'
@@ -38,6 +40,7 @@ const NAV: Array<{ page: Page; label: string }> = [
   { page: 'characters', label: '角色统计' },
   { page: 'opponents', label: '对手分析' },
   { page: 'season', label: '赛季报告' },
+  { page: 'report', label: '报告' },
   { page: 'export', label: '数据导出 / 备份' },
   { page: 'diagnostics', label: '数据同步' },
   { page: 'settings', label: '设置' }
@@ -155,6 +158,8 @@ export default function App() {
         )
       case 'season':
         return <SeasonPage shortId={activeShortId} lastEvent={lastEvent} />
+      case 'report':
+        return <ReportPage shortId={activeShortId} lastEvent={lastEvent} />
       case 'export':
         return <ExportPage shortId={activeShortId} />
       case 'diagnostics':
