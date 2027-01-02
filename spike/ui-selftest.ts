@@ -1064,6 +1064,66 @@ const main = async (): Promise<void> => {
     assert.equal(statsText.includes('20 场'), true)
     assert.equal(await chart.locator('.chart-wrap').getAttribute('data-series-count'), '1')
     assert.equal(await chart.locator('.chart-wrap').getAttribute('data-zoom-slider'), 'false')
+    assert.equal(await chart.locator('.pro-chart').getAttribute('data-pro-view'), 'trend')
+    assert.equal(await chart.locator('.pro-chart').getAttribute('data-pro-theme'), 'amber')
+
+    await chart.click('.pro-view-pills button:has-text("胜率")')
+    await chart.waitForSelector('.pro-winrate-view .chart-wrap[data-pro-view="winrate"]', {
+      timeout: 5_000
+    })
+    await chart.waitForFunction(
+      () => document.querySelector('.pro-winrate-view .chart-wrap')?.getAttribute('data-point-count') === '20',
+      undefined,
+      { timeout: 5_000 }
+    )
+    assert.equal(
+      await chart.locator('.pro-winrate-view .chart-wrap').getAttribute('data-final-win-rate'),
+      '65.0'
+    )
+    assert.ok((await chart.locator('.pro-winrate-view canvas').count()) > 0)
+    const winrateStats = (await chart.textContent('.stats-inline')) ?? ''
+    assert.equal(winrateStats.includes('胜率'), true)
+    assert.equal(winrateStats.includes('65%'), true)
+
+    await chart.click('.pro-view-pills button:has-text("连胜连败")')
+    await chart.waitForSelector('.pro-streak-view', { timeout: 5_000 })
+    assert.equal(await chart.locator('.pro-streak-view').getAttribute('data-match-count'), '20')
+    assert.equal(await chart.locator('.pro-streak-view').getAttribute('data-current-kind'), 'win')
+    assert.equal(await chart.locator('.pro-streak-view').getAttribute('data-current-length'), '1')
+    assert.equal(await chart.locator('.pro-streak-view').getAttribute('data-longest-win'), '2')
+    assert.equal(await chart.locator('.pro-streak-view').getAttribute('data-longest-loss'), '1')
+    assert.equal(await chart.locator('.pro-streak-block').count(), 20)
+    assert.ok(((await chart.textContent('.stats-inline')) ?? '').includes('1 连胜'))
+
+    await chart.click('.pro-theme-pills button:has-text("海洋")')
+    await chart.waitForFunction(
+      () => document.querySelector('.pro-chart')?.getAttribute('data-pro-theme') === 'ocean',
+      undefined,
+      { timeout: 5_000 }
+    )
+    await chart.click('.pro-view-pills button:has-text("分数趋势")')
+    await chart.waitForFunction(
+      () =>
+        document.querySelector('.chart-wrap')?.getAttribute('data-pro-theme') === 'ocean' &&
+        document.querySelector('.chart-wrap')?.getAttribute('data-icon-count') === '20',
+      undefined,
+      { timeout: 8_000 }
+    )
+    const savedProSettings = await chart.evaluate(() => {
+      const api = (
+        window as unknown as {
+          api: { getSetting: (key: string) => Promise<string | null> }
+        }
+      ).api
+      return Promise.all([api.getSetting('proTheme'), api.getSetting('proViewMode')])
+    })
+    assert.deepEqual(savedProSettings, ['ocean', 'trend'])
+    await chart.click('.pro-theme-pills button:has-text("琥珀")')
+    await chart.waitForFunction(
+      () => document.querySelector('.pro-chart')?.getAttribute('data-pro-theme') === 'amber',
+      undefined,
+      { timeout: 5_000 }
+    )
 
     const overlay = await window.evaluate(async () => {
       const response = await fetch('http://127.0.0.1:8765/overlay')

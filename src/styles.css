@@ -2688,3 +2688,133 @@ button.chart-icon:focus-visible {
 .report-kline-panel .chart-wrap {
   min-height: 0;
 }
+
+.pro-view-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.pro-view-pills,
+.pro-theme-pills {
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.pro-view-pills .pill,
+.pro-theme-pills .pill {
+  padding: 3px 8px;
+  font-size: 11px;
+}
+
+.pro-theme-pills .pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.pro-theme-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  flex: 0 0 auto;
+}
+
+.pro-mode-view {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.025);
+}
+
+.pro-mode-view .chart-wrap {
+  min-height: 0;
+}
+
+.pro-empty {
+  margin: 0;
+  align-self: center;
+  color: #9ca3af;
+  font-size: 12px;
+}
+
+.pro-streak-cards {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.pro-streak-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.pro-streak-card span {
+  color: #9ca3af;
+  font-size: 11px;
+}
+
+.pro-streak-card strong {
+  font-size: 18px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.pro-streak-card.current.win strong {
+  color: #34d399;
+}
+
+.pro-streak-card.current.loss strong {
+  color: #f87171;
+}
+
+.pro-streak-blocks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-content: flex-start;
+}
+
+.pro-streak-block {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.04);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.pro-streak-block.win {
+  color: #34d399;
+  border-color: rgba(52, 211, 153, 0.35);
+  background: rgba(52, 211, 153, 0.12);
+}
+
+.pro-streak-block.loss {
+  color: #f87171;
+  border-color: rgba(248, 113, 113, 0.35);
+  background: rgba(248, 113, 113, 0.12);
+}
+
+.pro-streak-block.draw {
+  color: #a1a1aa;
+}
+
+.pro-streak-block.current-run {
+  box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.55);
+}

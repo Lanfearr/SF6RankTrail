@@ -1,6 +1,20 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { Match, RatingKind, RatingPoint } from '@shared/types'
+import { ProStreakView } from '../components/ProStreakView'
+import { ProWinRateView } from '../components/ProWinRateView'
 import { TrendChart } from '../components/TrendChart'
+import {
+  DEFAULT_PRO_THEME,
+  DEFAULT_PRO_VIEW_MODE,
+  PRO_THEMES,
+  PRO_THEME_OPTIONS,
+  PRO_VIEW_MODES,
+  buildProStreakSummary,
+  parseProTheme,
+  parseProViewMode,
+  type ProTheme,
+  type ProViewMode
+} from '../lib/proView'
 import { buildChartPoints, buildRatingDeltas } from '../lib/ratings'
 import { useAppStore } from '../store/useAppStore'
 
@@ -18,6 +32,8 @@ export function ProView() {
   const [points, setPoints] = useState<RatingPoint[]>([])
   const [matches, setMatches] = useState<Match[]>([])
   const [busy, setBusy] = useState(false)
+  const [viewMode, setViewMode] = useState<ProViewMode>(DEFAULT_PRO_VIEW_MODE)
+  const [theme, setTheme] = useState<ProTheme>(DEFAULT_PRO_THEME)
 
   const dashboard = useMemo(
     () =>
@@ -25,6 +41,31 @@ export function ProView() {
     [dashboards, activeShortId]
   )
   const shortId = dashboard?.player.shortId ?? null
+
+  useEffect(() => {
+    let cancelled = false
+    void Promise.all([
+      window.api.getSetting('proViewMode'),
+      window.api.getSetting('proTheme')
+    ]).then(([savedMode, savedTheme]) => {
+      if (cancelled) return
+      setViewMode(parseProViewMode(savedMode))
+      setTheme(parseProTheme(savedTheme))
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  const changeViewMode = (next: ProViewMode): void => {
+    setViewMode(next)
+    void window.api.setSetting('proViewMode', next)
+  }
+
+  const changeTheme = (next: ProTheme): void => {
+    setTheme(next)
+    void window.api.setSetting('proTheme', next)
+  }
 
   useEffect(() => {
     if (!shortId) {
@@ -107,6 +148,10 @@ export function ProView() {
   }, [filtered])
 
   const ratingDeltas = useMemo(() => buildRatingDeltas(points), [points])
+  const recentSummary = useMemo(
+    () => buildProStreakSummary(recentMatches, effectiveCharacter),
+    [recentMatches, effectiveCharacter]
+  )
 
   const session = dashboard?.session ?? null
   const sessionDelta = session ? (kind === 'LP' ? session.lpDelta : session.ratingDelta) : null
@@ -122,7 +167,11 @@ export function ProView() {
   }
 
   return (
-    <div className="pro pro-chart">
+    <div
+      className="pro pro-chart"
+      data-pro-view={viewMode}
+      data-pro-theme={theme}
+    >
       <main className="main-panel chart-layout">
         <aside className="session-hero chart-sidebar">
           <div className="session-summary">
@@ -164,23 +213,120 @@ export function ProView() {
             </select>
           </div>
 
+          <div className="pro-view-controls">
+            <div className="pills pro-view-pills" role="group" aria-label="Pro 视图">
+              {PRO_VIEW_MODES.map((entry) => (
+                <button
+                  key={entry.value}
+                  type="button"
+                  aria-pressed={viewMode === entry.value}
+                  className={viewMode === entry.value ? 'pill active' : 'pill'}
+                  onClick={() => changeViewMode(entry.value)}
+                >
+                  {entry.label}
+                </button>
+              ))}
+            </div>
+            <div className="pills pro-theme-pills" role="group" aria-label="图表配色">
+              {PRO_THEME_OPTIONS.map((entry) => {
+                const active = theme === entry.value
+                return (
+                  <button
+                    key={entry.value}
+                    type="button"
+                    aria-pressed={active}
+                    className={active ? 'pill active' : 'pill'}
+                    style={
+                      active
+                        ? {
+                            borderColor: PRO_THEMES[entry.value].accent,
+                            color: PRO_THEMES[entry.value].accent
+                          }
+                        : undefined
+                    }
+                    title={`${entry.label}配色`}
+                    onClick={() => changeTheme(entry.value)}
+                  >
+                    <span
+                      className="pro-theme-dot"
+                      style={{ backgroundColor: PRO_THEMES[entry.value].accent }}
+                    />
+                    {entry.label}
+                  </button>
+                )
+              })}
+            </div>
+          </div>
+
           <div className="stats-inline chart-stats">
-            <div className="chart-stat">
-              <span>最近场次</span>
-              <strong>{Math.min(RECENT_MATCH_LIMIT, matches.length)} 场</strong>
-            </div>
-            <div className="chart-stat">
-              <span>当前</span>
-              <strong>{stats.current?.toLocaleString() ?? '—'}</strong>
-            </div>
-            <div className="chart-stat">
-              <span>最高</span>
-              <strong>{stats.high?.toLocaleString() ?? '—'}</strong>
-            </div>
-            <div className="chart-stat">
-              <span>最低</span>
-              <strong>{stats.low?.toLocaleString() ?? '—'}</strong>
-            </div>
+            {viewMode === 'trend' ? (
+              <>
+                <div className="chart-stat">
+                  <span>最近场次</span>
+                  <strong>{Math.min(RECENT_MATCH_LIMIT, matches.length)} 场</strong>
+                </div>
+                <div className="chart-stat">
+                  <span>当前</span>
+                  <strong>{stats.current?.toLocaleString() ?? '—'}</strong>
+                </div>
+                <div className="chart-stat">
+                  <span>最高</span>
+                  <strong>{stats.high?.toLocaleString() ?? '—'}</strong>
+                </div>
+                <div className="chart-stat">
+                  <span>最低</span>
+                  <strong>{stats.low?.toLocaleString() ?? '—'}</strong>
+                </div>
+              </>
+            ) : viewMode === 'winrate' ? (
+              <>
+                <div className="chart-stat">
+                  <span>最近场次</span>
+                  <strong>{recentSummary.matches} 场</strong>
+                </div>
+                <div className="chart-stat">
+                  <span>胜率</span>
+                  <strong>
+                    {recentSummary.matches > 0
+                      ? `${Math.round(recentSummary.winRate * 100)}%`
+                      : '—'}
+                  </strong>
+                </div>
+                <div className="chart-stat">
+                  <span>最长连胜</span>
+                  <strong>{recentSummary.longestWinStreak}</strong>
+                </div>
+                <div className="chart-stat">
+                  <span>最长连败</span>
+                  <strong>{recentSummary.longestLossStreak}</strong>
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="chart-stat">
+                  <span>最近场次</span>
+                  <strong>{recentSummary.matches} 场</strong>
+                </div>
+                <div className="chart-stat">
+                  <span>当前</span>
+                  <strong>
+                    {recentSummary.currentStreak.kind === 'win'
+                      ? `${recentSummary.currentStreak.length} 连胜`
+                      : recentSummary.currentStreak.kind === 'loss'
+                        ? `${recentSummary.currentStreak.length} 连败`
+                        : '—'}
+                  </strong>
+                </div>
+                <div className="chart-stat">
+                  <span>最长连胜</span>
+                  <strong>{recentSummary.longestWinStreak}</strong>
+                </div>
+                <div className="chart-stat">
+                  <span>最长连败</span>
+                  <strong>{recentSummary.longestLossStreak}</strong>
+                </div>
+              </>
+            )}
           </div>
 
           <div className="chart-status">
@@ -197,13 +343,24 @@ export function ProView() {
         </aside>
 
         <section className="chart-column">
-          <TrendChart
-            points={chartPoints}
-            kind={kind}
-            matches={matches}
-            deltas={ratingDeltas}
-            onSelectMatch={(match) => window.api.openMatchDetail(match)}
-          />
+          {viewMode === 'trend' ? (
+            <TrendChart
+              points={chartPoints}
+              kind={kind}
+              matches={matches}
+              deltas={ratingDeltas}
+              theme={theme}
+              onSelectMatch={(match) => window.api.openMatchDetail(match)}
+            />
+          ) : viewMode === 'winrate' ? (
+            <ProWinRateView
+              matches={recentMatches}
+              character={effectiveCharacter}
+              theme={theme}
+            />
+          ) : (
+            <ProStreakView matches={recentMatches} character={effectiveCharacter} />
+          )}
         </section>
       </main>
     </div>

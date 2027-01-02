@@ -11,6 +11,7 @@ import { CanvasRenderer } from 'echarts/renderers'
 import type { Match, MatchResult, RatingPoint } from '@shared/types'
 import { characterIconSrc } from '../lib/characterIcons'
 import { formatDelta } from '../lib/format'
+import { PRO_THEMES, type ProTheme } from '../lib/proView'
 import { seriesKey } from '../lib/ratings'
 
 echarts.use([
@@ -31,6 +32,7 @@ interface Props {
   deltas: ReadonlyMap<number, number>
   xAxisMode?: 'match' | 'date'
   showZoomSlider?: boolean
+  theme?: ProTheme
   onSelectMatch?: (match: Match) => void
 }
 
@@ -97,8 +99,10 @@ export function TrendChart({
   deltas,
   xAxisMode = 'match',
   showZoomSlider = false,
+  theme = 'amber',
   onSelectMatch
 }: Props) {
+  const palette = PRO_THEMES[theme]
   const containerRef = useRef<HTMLDivElement>(null)
   const chartRef = useRef<ReturnType<typeof echarts.init> | null>(null)
   const iconsUpdateRef = useRef<() => void>(() => undefined)
@@ -166,7 +170,7 @@ export function TrendChart({
       connectNulls: true,
       data: points.map((point) => ((point.character ?? '未知角色') === name ? point.value : null)),
       areaStyle: multi ? undefined : { opacity: 0.16 },
-      lineStyle: { width: multi ? 1.8 : 2, color: multi ? undefined : '#f59e0b' },
+      lineStyle: { width: multi ? 1.8 : 2, color: multi ? undefined : palette.accent },
       emphasis: { focus: 'series' as const }
     }))
 
@@ -174,18 +178,7 @@ export function TrendChart({
 
     const option: ChartOption = {
       backgroundColor: 'transparent',
-      color: [
-        '#f59e0b',
-        '#38bdf8',
-        '#a78bfa',
-        '#fb7185',
-        '#34d399',
-        '#facc15',
-        '#22d3ee',
-        '#f472b6',
-        '#a3e635',
-        '#fb923c'
-      ],
+      color: palette.series,
       legend: multi
         ? {
             type: 'scroll',
@@ -356,7 +349,7 @@ export function TrendChart({
       chart.off('finished', scheduleIcons)
       if (iconsUpdateRef.current === scheduleIcons) iconsUpdateRef.current = () => undefined
     }
-  }, [points, kind, matches, deltas, xAxisMode, showZoomSlider])
+  }, [points, kind, matches, deltas, xAxisMode, showZoomSlider, palette])
 
   return (
     <div
@@ -365,6 +358,7 @@ export function TrendChart({
       data-axis-mode={xAxisMode}
       data-zoom-slider={showZoomSlider ? 'true' : 'false'}
       data-series-count={seriesCount}
+      data-pro-theme={theme}
       data-icon-count={chartIcons.length}
       data-delta-count={chartIcons.filter((icon) => icon.delta !== null).length}
     >
