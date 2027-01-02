@@ -3198,3 +3198,13 @@ button.chart-icon:focus-visible {
 .share-modal-actions .button-row {
   flex: 0 0 auto;
 }
+
+/* Phase 3 S4: Game process automation */
+.game-automation-options {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 8px 0 6px 22px;
+  padding-left: 12px;
+  border-left: 2px solid rgba(255, 255, 255, 0.08);
+}

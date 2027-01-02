@@ -370,7 +370,8 @@ const main = async (): Promise<void> => {
       ...process.env,
       SF6_SCORER_DISABLE_SINGLE_INSTANCE: '1',
       SF6_SCORER_DISABLE_TRAY: '1',
-      SF6_SCORER_DISABLE_LOGIN_ITEM: '1'
+      SF6_SCORER_DISABLE_LOGIN_ITEM: '1',
+      SF6_SCORER_DISABLE_GAME_DETECT: '1'
     }
   })
   try {
@@ -1056,6 +1057,56 @@ const main = async (): Promise<void> => {
       return Promise.all([api.getSetting('closeToTray'), api.getSetting('autoLaunch')])
     })
     assert.deepEqual(resetSystemSettings, ['0', '0'])
+
+    // Phase 3 S4: game process automation settings
+    await window.waitForSelector('.game-automation-card', { timeout: 5_000 })
+    assert.equal(await window.textContent('.game-automation-card .badge'), '已关闭')
+    await window.click('.game-automation-card input[type="checkbox"] >> nth=0')
+    await window.waitForFunction(
+      () => document.querySelector('.game-automation-card .badge')?.textContent === '检测中',
+      undefined,
+      { timeout: 5_000 }
+    )
+    assert.equal(
+      await window.locator('.game-automation-card input[type="checkbox"]').nth(1).isChecked(),
+      true
+    )
+    assert.equal(
+      await window.locator('.game-automation-card input[type="checkbox"]').nth(2).isChecked(),
+      true
+    )
+    await window.click('.game-automation-card input[type="checkbox"] >> nth=3')
+    const savedGameSettings = await window.evaluate(() => {
+      const api = (
+        window as unknown as {
+          api: { getSetting: (key: string) => Promise<string | null> }
+        }
+      ).api
+      return Promise.all([
+        api.getSetting('gameDetectEnabled'),
+        api.getSetting('gameKeepOverlay')
+      ])
+    })
+    assert.deepEqual(savedGameSettings, ['1', '1'])
+    await window.click('.game-automation-card input[type="checkbox"] >> nth=3')
+    await window.click('.game-automation-card input[type="checkbox"] >> nth=0')
+    await window.waitForFunction(
+      () => document.querySelector('.game-automation-card .badge')?.textContent === '已关闭',
+      undefined,
+      { timeout: 5_000 }
+    )
+    const resetGameSettings = await window.evaluate(() => {
+      const api = (
+        window as unknown as {
+          api: { getSetting: (key: string) => Promise<string | null> }
+        }
+      ).api
+      return Promise.all([
+        api.getSetting('gameDetectEnabled'),
+        api.getSetting('gameKeepOverlay')
+      ])
+    })
+    assert.deepEqual(resetGameSettings, ['0', '0'])
     await window.click('.card:has-text("自动备份") button:has-text("立即备份")')
     await window.waitForFunction(
       () => document.querySelector('.toast')?.textContent?.startsWith('已备份到'),

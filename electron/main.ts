@@ -67,12 +67,17 @@ import {
 import {
   AUTO_LAUNCH_SETTING_KEY,
   CLOSE_TO_TRAY_SETTING_KEY,
+  GAME_AUTOMATION_SETTING_KEYS,
   buildAutoLaunchOptions,
   parseBooleanSetting,
+  parseGameAutomationConfig,
+  shouldHideChartForGameTransition,
   shouldHideOnClose,
   shouldKeepRunningInTray,
+  shouldShowChartForGameTransition,
   shouldStartHidden
 } from '../shared/systemSettings'
+import { GameProcessMonitor, createTasklistDetector } from './game-process'
 import { TRAY_ICON_DATA_URL } from './trayIcon'
 import {
   ANTI_TILT_SETTING_KEYS,
@@ -117,6 +122,8 @@ let mainWindow: BrowserWindow | null = null
 let chartWindow: BrowserWindow | null = null
 let antiTiltWindow: BrowserWindow | null = null
 let tray: Tray | null = null
+let gameMonitor: GameProcessMonitor | null = null
+let gameRunning = false
 const antiTiltDetectors = new Map<string, AntiTiltDetector>()
 let repo: Repository
 let database: Db
@@ -358,10 +365,14 @@ function chartOpacity(): number {
   return Number.isFinite(raw) ? Math.min(1, Math.max(0.2, raw)) : 1
 }
 
-function createChartWindow(): void {
+function createChartWindow(options: { showInactive?: boolean } = {}): void {
   if (chartWindow) {
-    chartWindow.show()
-    chartWindow.focus()
+    if (chartWindow.isMinimized()) chartWindow.restore()
+    if (options.showInactive) chartWindow.showInactive()
+    else {
+      chartWindow.show()
+      chartWindow.focus()
+    }
     return
   }
 
@@ -386,7 +397,11 @@ function createChartWindow(): void {
   })
 
   chartWindow.setOpacity(chartOpacity())
-  chartWindow.on('ready-to-show', () => chartWindow?.show())
+  chartWindow.on('ready-to-show', () => {
+    if (!chartWindow) return
+    if (options.showInactive) chartWindow.showInactive()
+    else chartWindow.show()
+  })
   chartWindow.on('close', () => {
     if (!quitting) saveBounds(chartBoundsKey(chartMode()), chartWindow)
   })
@@ -394,6 +409,50 @@ function createChartWindow(): void {
     chartWindow = null
   })
   loadRenderer(chartWindow, 'chart.html')
+}
+
+function hideChartWindow(): void {
+  if (!chartWindow || chartWindow.isDestroyed()) return
+  saveBounds(chartBoundsKey(chartMode()), chartWindow)
+  chartWindow.hide()
+}
+
+function readGameAutomationConfig() {
+  return parseGameAutomationConfig((key) => repo.getSetting(key))
+}
+
+function handleGameRunningChange(running: boolean): void {
+  const config = readGameAutomationConfig()
+  const previousRunning = gameRunning
+  gameRunning = running
+  if (shouldShowChartForGameTransition(previousRunning, running, config)) {
+    createChartWindow({ showInactive: true })
+  }
+  if (shouldHideChartForGameTransition(previousRunning, running, config)) {
+    hideChartWindow()
+  }
+}
+
+function syncGameMonitor(): void {
+  if (process.env.SF6_SCORER_DISABLE_GAME_DETECT === '1') return
+  const config = readGameAutomationConfig()
+  if (config.enabled) {
+    if (gameMonitor) return
+    gameMonitor = new GameProcessMonitor({
+      detect: createTasklistDetector(),
+      onChange: handleGameRunningChange,
+      onError: (error) => {
+        console.error('game process detection failed:', error)
+      }
+    })
+    gameMonitor.start()
+    return
+  }
+  if (gameMonitor) {
+    gameMonitor.stop()
+    gameMonitor = null
+  }
+  gameRunning = false
 }
 
 function applyChartMode(mode: ChartMode): void {
@@ -1224,6 +1283,9 @@ function registerIpc(): void {
     if (key === AUTO_LAUNCH_SETTING_KEY) {
       applyAutoLaunch(value === '1')
     }
+    if ((GAME_AUTOMATION_SETTING_KEYS as readonly string[]).includes(key)) {
+      syncGameMonitor()
+    }
     if (
       key === ANTI_TILT_SETTING_KEYS.enabled ||
       key === ANTI_TILT_SETTING_KEYS.threshold ||
@@ -1426,6 +1488,7 @@ app.whenReady().then(async () => {
   const savedAutoLaunch = repo.getSetting(AUTO_LAUNCH_SETTING_KEY)
   if (savedAutoLaunch !== null) applyAutoLaunch(savedAutoLaunch === '1')
   createMainWindow({ startHidden: shouldStartHidden(process.argv, trayCreated) })
+  syncGameMonitor()
   scheduleStartupUpdateCheck()
   scheduleAutoBackup()
 
@@ -1457,6 +1520,10 @@ app.on('before-quit', () => {
   if (trayAvailable()) {
     tray?.destroy()
     tray = null
+  }
+  if (gameMonitor) {
+    gameMonitor.stop()
+    gameMonitor = null
   }
   if (autoBackupTimer) {
     clearInterval(autoBackupTimer)

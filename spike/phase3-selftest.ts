@@ -28,12 +28,24 @@ import {
   AUTO_LAUNCH_HIDDEN_FLAG,
   AUTO_LAUNCH_SETTING_KEY,
   CLOSE_TO_TRAY_SETTING_KEY,
+  GAME_AUTO_HIDE_SETTING_KEY,
+  GAME_AUTO_SHOW_SETTING_KEY,
+  GAME_DETECT_SETTING_KEY,
+  GAME_KEEP_OVERLAY_SETTING_KEY,
   buildAutoLaunchOptions,
   parseBooleanSetting,
+  parseGameAutomationConfig,
+  shouldHideChartForGameTransition,
   shouldHideOnClose,
   shouldKeepRunningInTray,
+  shouldShowChartForGameTransition,
   shouldStartHidden
 } from '../shared/systemSettings'
+import {
+  GAME_PROCESS_NAME,
+  GameProcessMonitor,
+  parseTasklistOutput
+} from '../electron/game-process'
 
 const testProLayout = (): void => {
   const defaults = defaultProLayout()
@@ -277,8 +289,107 @@ const testSystemSettings = (): void => {
   })
 }
 
-testProLayout()
-testShareCard()
-testShareImage()
-testSystemSettings()
-console.log('[phase3-selftest] OK')
+const testGameAutomation = (): void => {
+  assert.equal(GAME_PROCESS_NAME, 'StreetFighter6.exe')
+  assert.equal(GAME_DETECT_SETTING_KEY, 'gameDetectEnabled')
+  assert.equal(GAME_AUTO_SHOW_SETTING_KEY, 'gameAutoShow')
+  assert.equal(GAME_AUTO_HIDE_SETTING_KEY, 'gameAutoHide')
+  assert.equal(GAME_KEEP_OVERLAY_SETTING_KEY, 'gameKeepOverlay')
+
+  const csv = '"StreetFighter6.exe","1234","Console","1","123,456 K"\r\n'
+  assert.equal(parseTasklistOutput(csv), true)
+  assert.equal(parseTasklistOutput('"streetfighter6.exe","1","Console","1","1 K"'), true)
+  assert.equal(
+    parseTasklistOutput('INFO: No tasks are running which match the specified criteria.'),
+    false
+  )
+  assert.equal(parseTasklistOutput('"StreetFighter6Launcher.exe","1","Console","1","1 K"'), false)
+  assert.equal(parseTasklistOutput(''), false)
+  assert.equal(parseTasklistOutput('StreetFighter6.exe,1234,Console,1,1 K'), true)
+  assert.equal(parseTasklistOutput(csv, 'Other.exe'), false)
+
+  const defaults = parseGameAutomationConfig(() => null)
+  assert.deepEqual(defaults, {
+    enabled: false,
+    autoShow: true,
+    autoHide: true,
+    keepOverlay: false
+  })
+  const configured = parseGameAutomationConfig((key) => {
+    if (key === GAME_DETECT_SETTING_KEY) return '1'
+    if (key === GAME_AUTO_SHOW_SETTING_KEY) return '0'
+    if (key === GAME_AUTO_HIDE_SETTING_KEY) return '1'
+    if (key === GAME_KEEP_OVERLAY_SETTING_KEY) return '1'
+    return null
+  })
+  assert.equal(configured.enabled, true)
+  assert.equal(configured.autoShow, false)
+  assert.equal(configured.autoHide, true)
+  assert.equal(configured.keepOverlay, true)
+
+  const active = { enabled: true, autoShow: true, autoHide: true, keepOverlay: false }
+  assert.equal(shouldShowChartForGameTransition(false, true, active), true)
+  assert.equal(shouldShowChartForGameTransition(true, true, active), false)
+  assert.equal(shouldShowChartForGameTransition(false, true, defaults), false)
+  assert.equal(shouldShowChartForGameTransition(false, true, configured), false)
+  assert.equal(shouldHideChartForGameTransition(true, false, active), true)
+  assert.equal(shouldHideChartForGameTransition(false, false, active), false)
+  assert.equal(shouldHideChartForGameTransition(true, false, defaults), false)
+  assert.equal(
+    shouldHideChartForGameTransition(true, false, { ...active, keepOverlay: true }),
+    false
+  )
+  assert.equal(
+    shouldHideChartForGameTransition(true, false, { ...active, autoHide: false }),
+    false
+  )
+}
+
+const testGameProcessMonitor = async (): Promise<void> => {
+  const changes: boolean[] = []
+  const results = [true, true, false, false, true]
+  const monitor = new GameProcessMonitor({
+    detect: async () => results.shift() ?? false,
+    onChange: (running) => changes.push(running),
+    intervalMs: 60_000
+  })
+  assert.equal(monitor.running, null)
+  assert.equal(await monitor.poll(), true)
+  assert.equal(await monitor.poll(), true)
+  assert.equal(await monitor.poll(), false)
+  assert.equal(await monitor.poll(), false)
+  assert.equal(await monitor.poll(), true)
+  assert.deepEqual(changes, [true, false, true])
+  assert.equal(monitor.running, true)
+  monitor.stop()
+  assert.equal(monitor.running, null)
+
+  const errors: unknown[] = []
+  const failing = new GameProcessMonitor({
+    detect: async () => {
+      throw new Error('tasklist unavailable')
+    },
+    onChange: () => undefined,
+    onError: (error) => errors.push(error),
+    intervalMs: 60_000
+  })
+  assert.equal(await failing.poll(), null)
+  assert.equal(errors.length, 1)
+  assert.ok(errors[0] instanceof Error)
+  failing.stop()
+}
+
+const main = async (): Promise<void> => {
+  testProLayout()
+  testShareCard()
+  testShareImage()
+  testSystemSettings()
+  testGameAutomation()
+  await testGameProcessMonitor()
+  console.log('[phase3-selftest] OK')
+}
+
+main().catch((error) => {
+  console.error('[phase3-selftest] FAILED:', error)
+  process.exitCode = 1
+})

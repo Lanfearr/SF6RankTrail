@@ -9,6 +9,10 @@ import { parseRecentTargets, RECENT_TARGETS_SETTING_KEY } from '@shared/recentTa
 import {
   AUTO_LAUNCH_SETTING_KEY,
   CLOSE_TO_TRAY_SETTING_KEY,
+  GAME_AUTO_HIDE_SETTING_KEY,
+  GAME_AUTO_SHOW_SETTING_KEY,
+  GAME_DETECT_SETTING_KEY,
+  GAME_KEEP_OVERLAY_SETTING_KEY,
   parseBooleanSetting
 } from '@shared/systemSettings'
 import { PageHeader } from '../components/Page'
@@ -63,6 +67,10 @@ export function SettingsPage() {
   const [opacity, setOpacity] = useState(1)
   const [closeToTray, setCloseToTray] = useState(false)
   const [autoLaunch, setAutoLaunch] = useState(false)
+  const [gameDetect, setGameDetect] = useState(false)
+  const [gameAutoShow, setGameAutoShow] = useState(true)
+  const [gameAutoHide, setGameAutoHide] = useState(true)
+  const [gameKeepOverlay, setGameKeepOverlay] = useState(false)
   const [autoBackup, setAutoBackup] = useState(true)
   const [backupStatus, setBackupStatus] = useState<AutoBackupStatus | null>(null)
   const [busy, setBusy] = useState(false)
@@ -134,6 +142,17 @@ export function SettingsPage() {
     ]).then(([closeValue, launchValue]) => {
       setCloseToTray(parseBooleanSetting(closeValue))
       setAutoLaunch(parseBooleanSetting(launchValue))
+    })
+    void Promise.all([
+      window.api.getSetting(GAME_DETECT_SETTING_KEY),
+      window.api.getSetting(GAME_AUTO_SHOW_SETTING_KEY),
+      window.api.getSetting(GAME_AUTO_HIDE_SETTING_KEY),
+      window.api.getSetting(GAME_KEEP_OVERLAY_SETTING_KEY)
+    ]).then(([detectValue, showValue, hideValue, keepValue]) => {
+      setGameDetect(parseBooleanSetting(detectValue))
+      setGameAutoShow(parseBooleanSetting(showValue, true))
+      setGameAutoHide(parseBooleanSetting(hideValue, true))
+      setGameKeepOverlay(parseBooleanSetting(keepValue))
     })
     void Promise.all([
       window.api.getSetting('antiTiltEnabled'),
@@ -269,6 +288,27 @@ export function SettingsPage() {
     setAutoLaunch(value)
     await window.api.setSetting(AUTO_LAUNCH_SETTING_KEY, value ? '1' : '0')
     setMessage(value ? '已开启开机自动启动（启动时隐藏到托盘）' : '已关闭开机自动启动')
+  }
+
+  const applyGameDetect = async (value: boolean): Promise<void> => {
+    setGameDetect(value)
+    await window.api.setSetting(GAME_DETECT_SETTING_KEY, value ? '1' : '0')
+    setMessage(value ? '已开启游戏进程检测' : '已关闭游戏进程检测')
+  }
+
+  const applyGameAutoShow = async (value: boolean): Promise<void> => {
+    setGameAutoShow(value)
+    await window.api.setSetting(GAME_AUTO_SHOW_SETTING_KEY, value ? '1' : '0')
+  }
+
+  const applyGameAutoHide = async (value: boolean): Promise<void> => {
+    setGameAutoHide(value)
+    await window.api.setSetting(GAME_AUTO_HIDE_SETTING_KEY, value ? '1' : '0')
+  }
+
+  const applyGameKeepOverlay = async (value: boolean): Promise<void> => {
+    setGameKeepOverlay(value)
+    await window.api.setSetting(GAME_KEEP_OVERLAY_SETTING_KEY, value ? '1' : '0')
   }
 
   const checkUpdates = async (): Promise<void> => {
@@ -662,6 +702,52 @@ export function SettingsPage() {
           </label>
           <p className="muted small">
             托盘菜单可打开主窗口、Mini / Pro 图表或退出应用。关闭到托盘后请从托盘菜单退出。
+          </p>
+        </section>
+
+        <section className="card game-automation-card">
+          <div className="card-header">
+            <h2>游戏联动</h2>
+            <span className={gameDetect ? 'badge active' : 'badge'}>
+              {gameDetect ? '检测中' : '已关闭'}
+            </span>
+          </div>
+          <label className="check-row">
+            <input
+              type="checkbox"
+              checked={gameDetect}
+              onChange={(event) => void applyGameDetect(event.target.checked)}
+            />
+            <span>检测《街头霸王 6》进程（StreetFighter6.exe，默认关闭）</span>
+          </label>
+          <div className="game-automation-options">
+            <label className="check-row">
+              <input
+                type="checkbox"
+                checked={gameAutoShow}
+                onChange={(event) => void applyGameAutoShow(event.target.checked)}
+              />
+              <span>游戏启动时自动显示图表（按默认 Mini / Pro 模式，不抢占焦点）</span>
+            </label>
+            <label className="check-row">
+              <input
+                type="checkbox"
+                checked={gameAutoHide}
+                onChange={(event) => void applyGameAutoHide(event.target.checked)}
+              />
+              <span>游戏退出时自动隐藏图表</span>
+            </label>
+            <label className="check-row">
+              <input
+                type="checkbox"
+                checked={gameKeepOverlay}
+                onChange={(event) => void applyGameKeepOverlay(event.target.checked)}
+              />
+              <span>游戏退出后保持悬浮窗可见（覆盖自动隐藏）</span>
+            </label>
+          </div>
+          <p className="muted small">
+            每 3 秒通过系统 tasklist 检测进程，不读取或修改游戏。检测关闭时以上联动均不生效。
           </p>
         </section>
 

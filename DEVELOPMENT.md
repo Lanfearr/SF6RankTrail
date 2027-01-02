@@ -1,7 +1,7 @@
 # SF6RankTrail 开发文档
 
 > 实时显示《街头霸王6》LP/MR 分数变化趋势的桌面应用
-> 版本：v1.10.2（技术栈已锁定）
+> 版本：v1.10.3（技术栈已锁定）
 > 状态：开发文档
 
 ---
@@ -588,6 +588,7 @@ npm run spike:m0 -- --short-id <Buckler_ID> --channel chrome --dump
 | 2027-01-02 | 阶段 3 S1：Pro 布局自定义 | 版本升至 1.10.0；新增 `shared/proLayout.ts`（布局配置解析/校验/预设/排序纯函数）与 `spike:phase3test`；Pro 侧栏模块支持显示/隐藏与上移下移、小/中/大尺寸预设（同步调整密度与窗口尺寸）、布局持久化与重置；新增可选「段位/排名」「最近对手」模块；重构 `ProView` 按配置渲染，默认布局保持原有视图与选择器；新增 `chartApplySizePreset` IPC 与 preload 白名单；补充 UI 自测与文档 |
 | 2027-01-02 | 阶段 3 S2：分享战绩图片 | 版本升至 1.10.1；新增 `src/lib/shareCard.ts`（对局/会话分享卡片数据模型纯函数）、`shareCardCanvas.ts`（Canvas 2D 1200×675 卡片渲染与角色头像）、`ShareCardModal` 预览弹窗；新增 `shared/shareImage.ts`（PNG 校验与文件名规范化）与 `share:copyImage`/`share:saveImage` IPC（Electron 45 async Clipboard `ClipboardItem` 复制图片、保存 PNG）；入口覆盖对战详情、战绩右键菜单、Mini/Pro 会话分享按钮；补充纯函数与 UI 剪贴板自测、文档 |
 | 2027-01-02 | 阶段 3 S3：系统托盘与开机启动 | 版本升至 1.10.2；新增内联托盘图标与系统托盘菜单（打开主窗口、Mini 图表、Pro 图表、退出）；新增 `shared/systemSettings.ts`（布尔设置解析、启动隐藏/关闭隐藏/托盘保活/自启动参数纯函数）；关闭到托盘默认关闭，开启后关闭主窗口仅隐藏并保持同步，托盘菜单退出可正常结束；开机自启使用 `app.setLoginItemSettings` 并可启动时隐藏到托盘，隐藏启动依赖托盘可用；设置页新增“系统集成”卡片；补充纯函数与 UI 设置自测、文档 |
+| 2027-01-02 | 阶段 3 S4：游戏进程联动 | 版本升至 1.10.3；新增 `electron/game-process.ts`（tasklist CSV 输出解析、可注入检测器与周期监控类）；`shared/systemSettings.ts` 新增游戏联动设置解析与启动/退出状态转移纯函数；设置项包括检测开关（默认关闭）、游戏启动自动显示图表、退出自动隐藏、退出后保持悬浮窗可见（覆盖隐藏）；自动显示使用 `createChartWindow({ showInactive })` 避免抢占游戏焦点，图表隐藏时保留窗口与位置数据；设置页新增“游戏联动”卡片；补充进程解析/监控 mock/状态转移与 UI 设置自测、文档 |
 
 ---
 
