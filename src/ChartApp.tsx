@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { ChartMode } from '@shared/types'
+import { useDisplayExperience } from './lib/display'
 import { useRealtime } from './lib/useRealtime'
 import { MiniView } from './views/MiniView'
 import { ProView } from './views/ProView'
@@ -9,6 +10,7 @@ export function ChartApp() {
   const [alwaysOnTop, setAlwaysOnTop] = useState(true)
 
   useRealtime()
+  useDisplayExperience()
 
   useEffect(() => {
     void Promise.all([

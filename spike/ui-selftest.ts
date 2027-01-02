@@ -373,6 +373,7 @@ const main = async (): Promise<void> => {
       SF6_SCORER_DISABLE_LOGIN_ITEM: '1',
       SF6_SCORER_DISABLE_GAME_DETECT: '1',
       SF6_SCORER_DISABLE_PROXY: '1',
+      SF6_SCORER_DISABLE_IDLE_MEMORY: '1',
       SF6_SCORER_NETWORK_TEST_MOCK: 'ok'
     }
   })
@@ -1170,6 +1171,198 @@ const main = async (): Promise<void> => {
     assert.equal(resetProxy[0], 'system')
     assert.equal(resetProxy[1].restartRequired, false)
     assert.equal(await window.locator('.proxy-restart-prompt').count(), 0)
+
+    // Phase 3 S6: display settings, separate settings window and idle memory
+    await window.waitForSelector('.display-settings-card', { timeout: 5_000 })
+    assert.equal(await window.textContent('.display-settings-card .badge'), '嵌入主窗口')
+    assert.ok(((await window.textContent('.display-info')) ?? '').includes('系统 DPI 缩放：'))
+    assert.ok(((await window.textContent('.display-info')) ?? '').includes('工作区'))
+    assert.equal(await window.textContent('.zoom-value'), '100%')
+
+    const wheelPrevented = await window.evaluate(() => {
+      const event = new WheelEvent('wheel', {
+        deltaY: -120,
+        ctrlKey: true,
+        bubbles: true,
+        cancelable: true
+      })
+      document.defaultView!.dispatchEvent(event)
+      return event.defaultPrevented
+    })
+    assert.equal(wheelPrevented, true)
+    await window.waitForFunction(
+      () => document.querySelector('.zoom-value')?.textContent === '110%',
+      undefined,
+      { timeout: 5_000 }
+    )
+    const zoomAfterWheel = await window.evaluate(() =>
+      (window as unknown as { api: { getUiZoom: () => Promise<number> } }).api.getUiZoom()
+    )
+    assert.equal(zoomAfterWheel, 1.1)
+    const wheelZoomFactors = await app.evaluate(({ BrowserWindow }) =>
+      BrowserWindow.getAllWindows().map((target) => target.webContents.getZoomFactor())
+    )
+    assert.ok(wheelZoomFactors.every((factor) => Math.abs(factor - 1.1) < 0.01))
+    await window.click('.zoom-reset-btn')
+    await window.waitForFunction(
+      () => document.querySelector('.zoom-value')?.textContent === '100%',
+      undefined,
+      { timeout: 5_000 }
+    )
+    assert.equal(
+      await window.evaluate(() =>
+        (window as unknown as { api: { getUiZoom: () => Promise<number> } }).api.getUiZoom()
+      ),
+      1
+    )
+
+    await window.waitForSelector('.performance-card', { timeout: 5_000 })
+    assert.equal(await window.textContent('.performance-card .badge'), '已启用')
+    await window.click('.performance-card input[type="checkbox"]')
+    await window.waitForFunction(
+      () => document.querySelector('.performance-card .badge')?.textContent === '已关闭',
+      undefined,
+      { timeout: 5_000 }
+    )
+    assert.equal(
+      await window.evaluate(() =>
+        (window as unknown as {
+          api: { getSetting: (key: string) => Promise<string | null> }
+        }).api.getSetting('idleMemoryOptimize')
+      ),
+      '0'
+    )
+    await window.click('.performance-card input[type="checkbox"]')
+    await window.waitForFunction(
+      () => document.querySelector('.performance-card .badge')?.textContent === '已启用',
+      undefined,
+      { timeout: 5_000 }
+    )
+    await window.click('.optimize-memory-btn')
+    await window.waitForFunction(
+      () => document.querySelector('.toast')?.textContent?.startsWith('内存优化完成'),
+      undefined,
+      { timeout: 5_000 }
+    )
+    const memoryState = await window.evaluate(async () => {
+      const api = (
+        window as unknown as {
+          api: {
+            memoryStatus: () => Promise<{ enabled: boolean; lastOptimizedAt: number | null }>
+            getSetting: (key: string) => Promise<string | null>
+          }
+        }
+      ).api
+      return {
+        status: await api.memoryStatus(),
+        setting: await api.getSetting('lastMemoryOptimizeAt')
+      }
+    })
+    assert.equal(memoryState.status.enabled, true)
+    assert.ok((memoryState.status.lastOptimizedAt ?? 0) > 0)
+    assert.ok(Number(memoryState.setting) > 0)
+
+    await window.click('.display-settings-card input[type="checkbox"]')
+    await window.waitForFunction(
+      () => document.querySelector('.display-settings-card .badge')?.textContent === '独立窗口',
+      undefined,
+      { timeout: 5_000 }
+    )
+    assert.equal(
+      await window.evaluate(() =>
+        (window as unknown as {
+          api: { getSetting: (key: string) => Promise<string | null> }
+        }).api.getSetting('settingsWindowMode')
+      ),
+      'separate'
+    )
+
+    const settingsPromise = app.waitForEvent('window')
+    await window.click('.nav-item:has-text("设置")')
+    const settings = await settingsPromise
+    await settings.waitForSelector('.settings-window-shell', { timeout: 10_000 })
+    assert.equal(await settings.textContent('.settings-window-header .muted'), '设置（独立窗口）')
+    assert.equal(await settings.textContent('.page-title'), '设置')
+    await settings.waitForFunction(
+      () => document.querySelectorAll('.player-tag').length === 2,
+      undefined,
+      { timeout: 5_000 }
+    )
+    assert.equal(await settings.textContent('.zoom-value'), '100%')
+    assert.equal(await settings.textContent('.display-settings-card .badge'), '独立窗口')
+
+    const fittedWindows = await app.evaluate(({ BrowserWindow, screen }) =>
+      BrowserWindow.getAllWindows().map((target) => {
+        const bounds = target.getBounds()
+        const area = screen.getDisplayMatching(bounds).workArea
+        return (
+          bounds.x >= area.x &&
+          bounds.y >= area.y &&
+          bounds.x + bounds.width <= area.x + area.width &&
+          bounds.y + bounds.height <= area.y + area.height
+        )
+      })
+    )
+    assert.ok(fittedWindows.length >= 2)
+    assert.ok(fittedWindows.every(Boolean))
+
+    await settings.click('.zoom-in-btn')
+    await settings.waitForFunction(
+      () => document.querySelector('.zoom-value')?.textContent === '110%',
+      undefined,
+      { timeout: 5_000 }
+    )
+    await window.waitForFunction(
+      () => document.querySelector('.zoom-value')?.textContent === '110%',
+      undefined,
+      { timeout: 5_000 }
+    )
+    const settingsZoomFactors = await app.evaluate(({ BrowserWindow }) =>
+      BrowserWindow.getAllWindows().map((target) => target.webContents.getZoomFactor())
+    )
+    assert.ok(settingsZoomFactors.every((factor) => Math.abs(factor - 1.1) < 0.01))
+    await settings.click('.zoom-reset-btn')
+    await settings.waitForFunction(
+      () => document.querySelector('.zoom-value')?.textContent === '100%',
+      undefined,
+      { timeout: 5_000 }
+    )
+    await window.waitForFunction(
+      () => document.querySelector('.zoom-value')?.textContent === '100%',
+      undefined,
+      { timeout: 5_000 }
+    )
+
+    const settingsClosed = settings.waitForEvent('close')
+    await settings.click('.settings-window-close-btn')
+    await settingsClosed
+    assert.equal(app.windows().length, 1)
+
+    const reopenedPromise = app.waitForEvent('window')
+    await window.click('.settings-window-open')
+    const reopenedSettings = await reopenedPromise
+    await reopenedSettings.waitForSelector('.settings-window-shell', { timeout: 10_000 })
+    assert.equal(await reopenedSettings.textContent('.page-title'), '设置')
+    const reopenedClosed = reopenedSettings.waitForEvent('close')
+    await reopenedSettings.click('.settings-window-close-btn')
+    await reopenedClosed
+    assert.equal(app.windows().length, 1)
+
+    await window.click('.display-settings-card input[type="checkbox"]')
+    await window.waitForFunction(
+      () => document.querySelector('.display-settings-card .badge')?.textContent === '嵌入主窗口',
+      undefined,
+      { timeout: 5_000 }
+    )
+    assert.equal(
+      await window.evaluate(() =>
+        (window as unknown as {
+          api: { getSetting: (key: string) => Promise<string | null> }
+        }).api.getSetting('settingsWindowMode')
+      ),
+      'embedded'
+    )
+
     await window.click('.card:has-text("自动备份") button:has-text("立即备份")')
     await window.waitForFunction(
       () => document.querySelector('.toast')?.textContent?.startsWith('已备份到'),
@@ -1229,6 +1422,33 @@ const main = async (): Promise<void> => {
       { timeout: 5_000 }
     )
     assert.equal(await chart.textContent('.delta'), '本会话 +20 MR')
+
+    const chartWheelPrevented = await chart.evaluate(() => {
+      const event = new WheelEvent('wheel', {
+        deltaY: -120,
+        ctrlKey: true,
+        bubbles: true,
+        cancelable: true
+      })
+      document.defaultView!.dispatchEvent(event)
+      return event.defaultPrevented
+    })
+    assert.equal(chartWheelPrevented, true)
+    await window.waitForFunction(
+      () => document.querySelector('.zoom-value')?.textContent === '110%',
+      undefined,
+      { timeout: 5_000 }
+    )
+    const chartZoomFactors = await app.evaluate(({ BrowserWindow }) =>
+      BrowserWindow.getAllWindows().map((target) => target.webContents.getZoomFactor())
+    )
+    assert.ok(chartZoomFactors.every((factor) => Math.abs(factor - 1.1) < 0.01))
+    await window.click('.zoom-reset-btn')
+    await window.waitForFunction(
+      () => document.querySelector('.zoom-value')?.textContent === '100%',
+      undefined,
+      { timeout: 5_000 }
+    )
 
     await chart.click('.rating-tabs button:has-text("LP")')
     await chart.waitForFunction(

@@ -46,6 +46,24 @@ import {
   GameProcessMonitor,
   parseTasklistOutput
 } from '../electron/game-process'
+import { IdleMemoryScheduler } from '../electron/idle-memory'
+import {
+  IDLE_MEMORY_SETTING_KEY,
+  MEMORY_LAST_OPTIMIZE_SETTING_KEY,
+  SETTINGS_WINDOW_MODE_KEY,
+  UI_ZOOM_SETTING_KEY,
+  centerBoundsInWorkArea,
+  clampUiZoom,
+  displayRectsEqual,
+  fitBoundsToWorkArea,
+  formatDpiScale,
+  formatZoomPercent,
+  parseIdleMemoryEnabled,
+  parseSettingsWindowMode,
+  parseUiZoom,
+  resolveDisplayWindowBounds,
+  stepUiZoom
+} from '../shared/displaySettings'
 import {
   BUCKLER_SESSION_PARTITION,
   PROXY_MODE_SETTING_KEY,
@@ -473,6 +491,151 @@ const testProxySettings = (): void => {
   )
 }
 
+const testDisplayPreferences = (): void => {
+  assert.equal(SETTINGS_WINDOW_MODE_KEY, 'settingsWindowMode')
+  assert.equal(parseSettingsWindowMode(null), 'embedded')
+  assert.equal(parseSettingsWindowMode('embedded'), 'embedded')
+  assert.equal(parseSettingsWindowMode('separate'), 'separate')
+  assert.equal(parseSettingsWindowMode('other'), 'embedded')
+
+  assert.equal(UI_ZOOM_SETTING_KEY, 'uiZoomFactor')
+  assert.equal(clampUiZoom(2), 1.5)
+  assert.equal(clampUiZoom(0.2), 0.8)
+  assert.equal(clampUiZoom(Number.NaN), 1)
+  assert.equal(parseUiZoom(null), 1)
+  assert.equal(parseUiZoom(''), 1)
+  assert.equal(parseUiZoom('not-a-number'), 1)
+  assert.equal(parseUiZoom('1.25'), 1.25)
+  assert.equal(parseUiZoom('9'), 1.5)
+  assert.equal(stepUiZoom(1, 0.1), 1.1)
+  assert.equal(stepUiZoom(1.5, 0.1), 1.5)
+  assert.equal(stepUiZoom(0.8, -0.1), 0.8)
+  assert.equal(stepUiZoom(1, Number.NaN), 1)
+  assert.equal(formatZoomPercent(1.1), '110%')
+  assert.equal(formatZoomPercent(9), '150%')
+  assert.equal(formatDpiScale(1), '100%')
+  assert.equal(formatDpiScale(1.25), '125%')
+  assert.equal(formatDpiScale(1.5), '150%')
+  assert.equal(formatDpiScale(0), '100%')
+  assert.equal(formatDpiScale(Number.NaN), '100%')
+
+  assert.equal(IDLE_MEMORY_SETTING_KEY, 'idleMemoryOptimize')
+  assert.equal(MEMORY_LAST_OPTIMIZE_SETTING_KEY, 'lastMemoryOptimizeAt')
+  assert.equal(parseIdleMemoryEnabled(null), true)
+  assert.equal(parseIdleMemoryEnabled('1'), true)
+  assert.equal(parseIdleMemoryEnabled('0'), false)
+  assert.equal(parseIdleMemoryEnabled('other'), true)
+
+  const workArea = { x: 0, y: 0, width: 1920, height: 1040 }
+  const defaultSize = { width: 1080, height: 720 }
+  assert.deepEqual(centerBoundsInWorkArea(defaultSize, workArea), {
+    x: 420,
+    y: 160,
+    width: 1080,
+    height: 720
+  })
+  assert.deepEqual(resolveDisplayWindowBounds(null, defaultSize, workArea, 920, 620), {
+    x: 420,
+    y: 160,
+    width: 1080,
+    height: 720
+  })
+
+  const offscreen = { x: 1800, y: 900, width: 1400, height: 900 }
+  assert.deepEqual(fitBoundsToWorkArea(offscreen, workArea, 920, 620), {
+    x: 520,
+    y: 140,
+    width: 1400,
+    height: 900
+  })
+  assert.deepEqual(
+    fitBoundsToWorkArea({ x: 100, y: 100, width: 300, height: 200 }, workArea, 920, 620),
+    { x: 100, y: 100, width: 920, height: 620 }
+  )
+  assert.deepEqual(
+    fitBoundsToWorkArea(
+      { x: 10, y: 20, width: 500, height: 400 },
+      { x: 0, y: 0, width: 800, height: 600 },
+      920,
+      620
+    ),
+    { x: 0, y: 0, width: 800, height: 600 }
+  )
+  assert.deepEqual(
+    fitBoundsToWorkArea(
+      { x: -2500, y: -100, width: 1000, height: 700 },
+      { x: -1920, y: 0, width: 1920, height: 1040 },
+      920,
+      620
+    ),
+    { x: -1920, y: 0, width: 1000, height: 700 }
+  )
+  assert.equal(displayRectsEqual({ x: 1, y: 2, width: 3, height: 4 }, { x: 1, y: 2, width: 3, height: 4 }), true)
+  assert.equal(displayRectsEqual({ x: 1, y: 2, width: 3, height: 4 }, { x: 1, y: 2, width: 3, height: 5 }), false)
+}
+
+const testIdleMemoryScheduler = (): void => {
+  let now = 1_000_000
+  let idleSeconds = 0
+  let optimizeCalls = 0
+  const scheduler = new IdleMemoryScheduler({
+    getIdleSeconds: () => idleSeconds,
+    onOptimize: () => {
+      optimizeCalls += 1
+    },
+    intervalMs: 60_000,
+    idleThresholdSeconds: 300,
+    cooldownMs: 30 * 60_000,
+    now: () => now
+  })
+
+  assert.equal(scheduler.lastRunAt, null)
+  idleSeconds = 120
+  assert.equal(scheduler.tick(), false)
+  idleSeconds = 300
+  assert.equal(scheduler.tick(), true)
+  assert.equal(optimizeCalls, 1)
+  assert.equal(scheduler.lastRunAt, now)
+
+  now += 10 * 60_000
+  idleSeconds = 900
+  assert.equal(scheduler.tick(), false)
+  assert.equal(optimizeCalls, 1)
+
+  now += 20 * 60_000
+  assert.equal(scheduler.tick(), true)
+  assert.equal(optimizeCalls, 2)
+
+  scheduler.markOptimized(now)
+  now += 29 * 60_000
+  assert.equal(scheduler.tick(), false)
+  now += 60_000
+  idleSeconds = 0
+  assert.equal(scheduler.tick(), false)
+  idleSeconds = 300
+  assert.equal(scheduler.tick(), true)
+  assert.equal(optimizeCalls, 3)
+
+  scheduler.start()
+  scheduler.start()
+  scheduler.stop()
+  scheduler.stop()
+
+  const failing = new IdleMemoryScheduler({
+    getIdleSeconds: () => {
+      throw new Error('idle time unavailable')
+    },
+    onOptimize: () => {
+      throw new Error('should not optimize')
+    },
+    idleThresholdSeconds: 1,
+    cooldownMs: 0,
+    now: () => 1
+  })
+  assert.equal(failing.tick(), false)
+  assert.equal(failing.lastRunAt, null)
+}
+
 const main = async (): Promise<void> => {
   testProLayout()
   testShareCard()
@@ -481,6 +644,8 @@ const main = async (): Promise<void> => {
   testGameAutomation()
   await testGameProcessMonitor()
   testProxySettings()
+  testDisplayPreferences()
+  testIdleMemoryScheduler()
   console.log('[phase3-selftest] OK')
 }
 

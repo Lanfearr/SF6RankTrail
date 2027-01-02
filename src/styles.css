@@ -3250,3 +3250,57 @@ button.chart-icon:focus-visible {
   background: rgba(248, 113, 113, 0.08);
   color: #fca5a5;
 }
+
+/* Phase 3 S6: Settings window, zoom, DPI and memory optimization */
+.settings-window-body {
+  overflow: hidden;
+}
+
+.settings-window-shell {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  background: #111116;
+  color: #f4f4f5;
+  overflow: hidden;
+}
+
+.settings-window-content {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 22px;
+}
+
+.zoom-control-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.zoom-value {
+  min-width: 52px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.display-info {
+  margin: 0;
+}
+
+/* DPI-friendly compact spacing when available CSS height is reduced by display scaling. */
+@media (max-height: 700px) {
+  .main-header {
+    padding: 10px 16px;
+  }
+
+  .main-content,
+  .settings-window-content {
+    padding: 16px;
+  }
+
+  .settings-grid .card {
+    min-height: 0;
+  }
+}

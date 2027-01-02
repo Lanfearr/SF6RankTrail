@@ -32,7 +32,8 @@ export default defineConfig({
       rollupOptions: {
         input: {
           index: resolve(__dirname, 'src/index.html'),
-          chart: resolve(__dirname, 'src/chart.html')
+          chart: resolve(__dirname, 'src/chart.html'),
+          settings: resolve(__dirname, 'src/settings.html')
         }
       }
     }

@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { Match, UpdateCheckResult } from '@shared/types'
+import { SETTINGS_WINDOW_MODE_KEY, parseSettingsWindowMode } from '@shared/displaySettings'
+import { useDisplayExperience } from './lib/display'
 import { useRealtime } from './lib/useRealtime'
 import { CharactersPage } from './pages/CharactersPage'
 import { DiagnosticsPage } from './pages/DiagnosticsPage'
@@ -51,6 +53,7 @@ const NAV: Array<{ page: Page; label: string }> = [
 
 export default function App() {
   useRealtime()
+  useDisplayExperience()
 
   const players = useAppStore((state) => state.players)
   const activeShortId = useAppStore((state) => state.activeShortId)
@@ -85,6 +88,21 @@ export default function App() {
       setUpdateDismissed(false)
     })
   }, [])
+
+  const navigate = (next: Page): void => {
+    if (next === 'matches') setMatchesTagPreset(null)
+    if (next === 'settings') {
+      void window.api.getSetting(SETTINGS_WINDOW_MODE_KEY).then((value) => {
+        if (parseSettingsWindowMode(value) === 'separate') {
+          window.api.openSettingsWindow()
+        } else {
+          setPage('settings')
+        }
+      })
+      return
+    }
+    setPage(next)
+  }
 
   const openMatch = (match: Match): void => {
     setSelectedMatch(match)
@@ -242,10 +260,7 @@ export default function App() {
                   ? 'nav-item active'
                   : 'nav-item'
               }
-              onClick={() => {
-                if (item.page === 'matches') setMatchesTagPreset(null)
-                setPage(item.page)
-              }}
+              onClick={() => navigate(item.page)}
             >
               {item.label}
             </button>

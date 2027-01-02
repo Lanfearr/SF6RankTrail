@@ -627,6 +627,31 @@ export interface NetworkTestResult {
   usedProxy: AppProxyConfig
 }
 
+export interface DisplayInfo {
+  scaleFactor: number
+  workArea: { x: number; y: number; width: number; height: number }
+  zoomFactor: number
+  zoomMin: number
+  zoomMax: number
+}
+
+export type MemoryOptimizeReason = 'manual' | 'idle'
+
+export interface MemoryOptimizeResult {
+  ok: boolean
+  at: number
+  reason: MemoryOptimizeReason
+  clearedLeagueEntries: number
+  clearedPlayDataEntries: number
+}
+
+export interface MemoryStatus {
+  enabled: boolean
+  lastOptimizedAt: number | null
+  idleThresholdSeconds: number
+  cooldownMinutes: number
+}
+
 export interface IpcApi {
   authLogin: (input: PlayerInput) => Promise<LoginResult>
   authStatus: () => Promise<{ loggedIn: boolean; shortId?: string }>
@@ -709,6 +734,16 @@ export interface IpcApi {
   networkStatus: () => Promise<ProxyStatus>
   testNetwork: () => Promise<NetworkTestResult>
   relaunchApp: () => void
+  openSettingsWindow: () => void
+  closeSettingsWindow: () => void
+  getUiZoom: () => Promise<number>
+  adjustUiZoom: (delta: number) => Promise<number>
+  setUiZoom: (factor: number) => Promise<number>
+  getDisplayInfo: () => Promise<DisplayInfo>
+  onUiZoomChanged: (listener: (factor: number) => void) => () => void
+  optimizeMemory: () => Promise<MemoryOptimizeResult>
+  memoryStatus: () => Promise<MemoryStatus>
+  onMemoryOptimized: (listener: (result: MemoryOptimizeResult) => void) => () => void
   getActivePlayer: () => Promise<string | null>
   setActivePlayer: (shortId: string) => Promise<void>
   onActivePlayerChanged: (listener: (shortId: string | null) => void) => () => void

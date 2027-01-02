@@ -1,6 +1,12 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import type { IpcRendererEvent } from 'electron'
-import type { IpcApi, Match, UpdateCheckResult, UpdateProgress } from '../shared/types'
+import type {
+  IpcApi,
+  Match,
+  MemoryOptimizeResult,
+  UpdateCheckResult,
+  UpdateProgress
+} from '../shared/types'
 
 const api: IpcApi = {
   authLogin: (input) => ipcRenderer.invoke('auth:login', input),
@@ -87,6 +93,24 @@ const api: IpcApi = {
   networkStatus: () => ipcRenderer.invoke('network:status'),
   testNetwork: () => ipcRenderer.invoke('network:test'),
   relaunchApp: () => ipcRenderer.send('app:relaunch'),
+  openSettingsWindow: () => ipcRenderer.send('settings:open'),
+  closeSettingsWindow: () => ipcRenderer.send('settings:close'),
+  getUiZoom: () => ipcRenderer.invoke('display:getZoom'),
+  adjustUiZoom: (delta) => ipcRenderer.invoke('display:adjustZoom', delta),
+  setUiZoom: (factor) => ipcRenderer.invoke('display:setZoom', factor),
+  getDisplayInfo: () => ipcRenderer.invoke('display:info'),
+  onUiZoomChanged: (listener) => {
+    const handler = (_event: IpcRendererEvent, factor: number) => listener(factor)
+    ipcRenderer.on('ui:zoom', handler)
+    return () => ipcRenderer.removeListener('ui:zoom', handler)
+  },
+  optimizeMemory: () => ipcRenderer.invoke('system:memoryOptimize'),
+  memoryStatus: () => ipcRenderer.invoke('system:memoryStatus'),
+  onMemoryOptimized: (listener) => {
+    const handler = (_event: IpcRendererEvent, result: MemoryOptimizeResult) => listener(result)
+    ipcRenderer.on('system:memoryOptimized', handler)
+    return () => ipcRenderer.removeListener('system:memoryOptimized', handler)
+  },
   getActivePlayer: () => ipcRenderer.invoke('active:get'),
   setActivePlayer: (shortId) => ipcRenderer.invoke('active:set', shortId),
   onActivePlayerChanged: (listener) => {

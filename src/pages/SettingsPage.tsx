@@ -2,11 +2,23 @@ import { useEffect, useMemo, useState } from 'react'
 import type {
   AutoBackupStatus,
   ChartMode,
+  DisplayInfo,
+  MemoryStatus,
   NetworkTestResult,
   ProxyStatus,
   UpdateCheckResult,
   UpdateProgress
 } from '@shared/types'
+import {
+  IDLE_MEMORY_SETTING_KEY,
+  SETTINGS_WINDOW_MODE_KEY,
+  UI_ZOOM_DEFAULT,
+  formatDpiScale,
+  formatZoomPercent,
+  parseIdleMemoryEnabled,
+  parseSettingsWindowMode,
+  type SettingsWindowMode
+} from '@shared/displaySettings'
 import {
   PROXY_MODE_SETTING_KEY,
   PROXY_URL_SETTING_KEY,
@@ -47,7 +59,7 @@ const updatePhaseText = (progress: UpdateProgress): string => {
   return `正在下载… ${progress.percent}%`
 }
 
-export function SettingsPage() {
+export function SettingsPage({ standalone = false }: { standalone?: boolean } = {}) {
   const players = useAppStore((state) => state.players)
   const activeShortId = useAppStore((state) => state.activeShortId)
   const sync = useAppStore((state) => state.sync)
@@ -87,6 +99,12 @@ export function SettingsPage() {
   const [proxyPromptDismissed, setProxyPromptDismissed] = useState(false)
   const [networkTest, setNetworkTest] = useState<NetworkTestResult | null>(null)
   const [testingNetwork, setTestingNetwork] = useState(false)
+  const [settingsWindowMode, setSettingsWindowMode] = useState<SettingsWindowMode>('embedded')
+  const [uiZoom, setUiZoom] = useState(1)
+  const [displayInfo, setDisplayInfo] = useState<DisplayInfo | null>(null)
+  const [idleMemoryEnabled, setIdleMemoryEnabled] = useState(true)
+  const [memoryStatus, setMemoryStatus] = useState<MemoryStatus | null>(null)
+  const [optimizingMemory, setOptimizingMemory] = useState(false)
   const [autoBackup, setAutoBackup] = useState(true)
   const [backupStatus, setBackupStatus] = useState<AutoBackupStatus | null>(null)
   const [busy, setBusy] = useState(false)
@@ -178,6 +196,15 @@ export function SettingsPage() {
       setProxyUrl(urlValue ?? '')
     })
     void window.api.networkStatus().then(setProxyStatus)
+    void window.api
+      .getSetting(SETTINGS_WINDOW_MODE_KEY)
+      .then((value) => setSettingsWindowMode(parseSettingsWindowMode(value)))
+    void window.api.getUiZoom().then(setUiZoom)
+    void window.api.getDisplayInfo().then(setDisplayInfo)
+    void window.api
+      .getSetting(IDLE_MEMORY_SETTING_KEY)
+      .then((value) => setIdleMemoryEnabled(parseIdleMemoryEnabled(value)))
+    void window.api.memoryStatus().then(setMemoryStatus)
     void Promise.all([
       window.api.getSetting('antiTiltEnabled'),
       window.api.getSetting('antiTiltThreshold'),
@@ -210,7 +237,14 @@ export function SettingsPage() {
     void window.api.getUpdateState().then((state) => {
       if (state) setUpdateState(state)
     })
-    return window.api.onUpdateProgress((progress) => setUpdateProgress(progress))
+    const offUpdateProgress = window.api.onUpdateProgress((progress) =>
+      setUpdateProgress(progress)
+    )
+    const offUiZoom = window.api.onUiZoomChanged(setUiZoom)
+    return () => {
+      offUpdateProgress()
+      offUiZoom()
+    }
   }, [])
 
   const run = async (action: () => Promise<unknown>, label?: string): Promise<void> => {
@@ -372,6 +406,44 @@ export function SettingsPage() {
     }
   }
 
+  const applySettingsWindowMode = async (value: boolean): Promise<void> => {
+    const next: SettingsWindowMode = value ? 'separate' : 'embedded'
+    setSettingsWindowMode(next)
+    await window.api.setSetting(SETTINGS_WINDOW_MODE_KEY, next)
+    setMessage(next === 'separate' ? '设置页将在独立窗口中打开' : '设置页将嵌入主窗口')
+  }
+
+  const changeUiZoom = async (delta: number): Promise<void> => {
+    const next = await window.api.adjustUiZoom(delta)
+    setUiZoom(next)
+  }
+
+  const resetUiZoom = async (): Promise<void> => {
+    const next = await window.api.setUiZoom(UI_ZOOM_DEFAULT)
+    setUiZoom(next)
+    setMessage('界面缩放已重置为 100%')
+  }
+
+  const applyIdleMemory = async (value: boolean): Promise<void> => {
+    setIdleMemoryEnabled(value)
+    await window.api.setSetting(IDLE_MEMORY_SETTING_KEY, value ? '1' : '0')
+    setMessage(value ? '已开启空闲内存优化' : '已关闭空闲内存优化')
+  }
+
+  const optimizeMemoryNow = async (): Promise<void> => {
+    setOptimizingMemory(true)
+    try {
+      const result = await window.api.optimizeMemory()
+      setMemoryStatus(await window.api.memoryStatus())
+      const total = result.clearedLeagueEntries + result.clearedPlayDataEntries
+      setMessage(`内存优化完成：清理 ${total} 项临时缓存`)
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : String(error))
+    } finally {
+      setOptimizingMemory(false)
+    }
+  }
+
   const checkUpdates = async (): Promise<void> => {
     setCheckingUpdate(true)
     setUpdateProgress(null)
@@ -404,7 +476,14 @@ export function SettingsPage() {
 
   return (
     <div className="page">
-      <PageHeader title="设置" subtitle="账号、同步、图表窗口、系统托盘与 OBS 叠加层" />
+      <PageHeader
+        title="设置"
+        subtitle={
+          standalone
+            ? '独立设置窗口 · 账号、同步、图表、系统与显示设置'
+            : '账号、同步、图表窗口、系统托盘与 OBS 叠加层'
+        }
+      />
 
       <div className="settings-grid">
         <section className="card">
@@ -905,6 +984,90 @@ export function SettingsPage() {
           <p className="muted small">
             代理仅作用于应用内 Buckler 同步与网络测试使用的 Electron 会话；外部 Chrome 登录窗口使用
             Chrome 自身代理设置，软件更新下载使用系统网络，均不受此设置影响。
+          </p>
+        </section>
+
+        <section className="card display-settings-card">
+          <div className="card-header">
+            <h2>设置窗口与显示</h2>
+            <span className="badge">
+              {settingsWindowMode === 'separate' ? '独立窗口' : '嵌入主窗口'}
+            </span>
+          </div>
+          <label className="check-row">
+            <input
+              type="checkbox"
+              checked={settingsWindowMode === 'separate'}
+              onChange={(event) => void applySettingsWindowMode(event.target.checked)}
+            />
+            <span>设置页使用独立窗口打开（从主导航点击“设置”时生效）</span>
+          </label>
+          <div className="button-row">
+            <button className="btn settings-window-open" onClick={() => window.api.openSettingsWindow()}>
+              在独立窗口打开设置
+            </button>
+          </div>
+          <div className="zoom-control-row">
+            <label className="label">界面缩放</label>
+            <button
+              className="btn small zoom-out-btn"
+              aria-label="缩小界面"
+              onClick={() => void changeUiZoom(-0.1)}
+            >
+              −
+            </button>
+            <strong className="zoom-value">{formatZoomPercent(uiZoom)}</strong>
+            <button
+              className="btn small zoom-in-btn"
+              aria-label="放大界面"
+              onClick={() => void changeUiZoom(0.1)}
+            >
+              +
+            </button>
+            <button className="btn small zoom-reset-btn" onClick={() => void resetUiZoom()}>
+              重置
+            </button>
+          </div>
+          <p className="muted small">
+            按住 Ctrl 并滚动鼠标滚轮可缩放界面（80%–150%）；缩放会自动保存并应用到主窗口、图表与设置窗口。
+          </p>
+          {displayInfo && (
+            <p className="display-info muted small">
+              系统 DPI 缩放：{formatDpiScale(displayInfo.scaleFactor)} · 工作区{' '}
+              {displayInfo.workArea.width}×{displayInfo.workArea.height}
+            </p>
+          )}
+        </section>
+
+        <section className="card performance-card">
+          <div className="card-header">
+            <h2>空闲内存优化</h2>
+            <span className={idleMemoryEnabled ? 'badge active' : 'badge'}>
+              {idleMemoryEnabled ? '已启用' : '已关闭'}
+            </span>
+          </div>
+          <label className="check-row">
+            <input
+              type="checkbox"
+              checked={idleMemoryEnabled}
+              onChange={(event) => void applyIdleMemory(event.target.checked)}
+            />
+            <span>系统空闲 5 分钟后自动清理临时缓存（默认开启）</span>
+          </label>
+          <div className="button-row">
+            <button
+              className="btn optimize-memory-btn"
+              disabled={optimizingMemory}
+              onClick={() => void optimizeMemoryNow()}
+            >
+              {optimizingMemory ? '优化中…' : '立即优化内存'}
+            </button>
+          </div>
+          <p className="muted small">
+            清理对手段位与 Play Data 的临时缓存并通知窗口释放可回收内存；不会删除本地数据库、对局或登录状态。上次优化：
+            {memoryStatus?.lastOptimizedAt
+              ? new Date(memoryStatus.lastOptimizedAt).toLocaleString()
+              : '尚未优化'}
           </p>
         </section>
 

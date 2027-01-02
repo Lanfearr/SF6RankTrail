@@ -7,6 +7,7 @@ import {
   ipcMain,
   Menu,
   nativeImage,
+  powerMonitor,
   screen,
   shell,
   Tray
@@ -27,12 +28,16 @@ import type {
   BucketDimension,
   ChartMode,
   Diagnostics,
+  DisplayInfo,
   ExportResult,
   ImportResult,
   KlineBucket,
   LoginResult,
   Match,
   MatchQuery,
+  MemoryOptimizeReason,
+  MemoryOptimizeResult,
+  MemoryStatus,
   NetworkTestResult,
   OpponentLeagueCharacter,
   OpponentLeagueInfo,
@@ -85,7 +90,24 @@ import {
   type AppProxyConfig,
   DEFAULT_PROXY_CONFIG
 } from '../shared/proxySettings'
+import {
+  IDLE_MEMORY_COOLDOWN_MS,
+  IDLE_MEMORY_IDLE_THRESHOLD_SECONDS,
+  IDLE_MEMORY_SETTING_KEY,
+  MEMORY_LAST_OPTIMIZE_SETTING_KEY,
+  UI_ZOOM_MAX,
+  UI_ZOOM_MIN,
+  UI_ZOOM_SETTING_KEY,
+  clampUiZoom,
+  displayRectsEqual,
+  fitBoundsToWorkArea,
+  parseIdleMemoryEnabled,
+  parseUiZoom,
+  resolveDisplayWindowBounds,
+  stepUiZoom
+} from '../shared/displaySettings'
 import { GameProcessMonitor, createTasklistDetector } from './game-process'
+import { IdleMemoryScheduler } from './idle-memory'
 import { applyAppProxy, testBucklerConnection } from './network'
 import { TRAY_ICON_DATA_URL } from './trayIcon'
 import {
@@ -122,6 +144,11 @@ const OVERLAY_PORT = 8765
 const SYNC_INTERVAL_MS = 20_000
 const MINI_SIZE = { width: 440, height: 340 }
 const PRO_SIZE = { width: 960, height: 660 }
+const MAIN_DEFAULT_SIZE = { width: 1080, height: 720 }
+const SETTINGS_DEFAULT_SIZE = { width: 1080, height: 760 }
+const MAIN_MIN_SIZE = { width: 920, height: 620 }
+const CHART_MIN_SIZE = { width: 360, height: 300 }
+const SETTINGS_MIN_SIZE = { width: 760, height: 560 }
 const AUTO_BACKUP_INTERVAL_MS = 24 * 60 * 60 * 1000
 const AUTO_BACKUP_RETENTION = 14
 const OPPONENT_CACHE_TTL_MS = 10 * 60 * 1000
@@ -129,10 +156,12 @@ const PLAY_DATA_CACHE_TTL_MS = 10 * 60 * 1000
 
 let mainWindow: BrowserWindow | null = null
 let chartWindow: BrowserWindow | null = null
+let settingsWindow: BrowserWindow | null = null
 let antiTiltWindow: BrowserWindow | null = null
 let tray: Tray | null = null
 let gameMonitor: GameProcessMonitor | null = null
 let gameRunning = false
+let idleMemoryScheduler: IdleMemoryScheduler | null = null
 let appliedProxyConfig: AppProxyConfig = { ...DEFAULT_PROXY_CONFIG }
 const antiTiltDetectors = new Map<string, AntiTiltDetector>()
 let repo: Repository
@@ -152,6 +181,10 @@ let autoBackupTimer: ReturnType<typeof setInterval> | null = null
 const statusHistory: SyncStatus[] = []
 const opponentLeagueCache = new Map<string, OpponentLeagueInfo>()
 const playDataCache = new TtlCache<PlayerPlayData>(PLAY_DATA_CACHE_TTL_MS)
+
+if (process.platform === 'win32') {
+  app.commandLine.appendSwitch('high-dpi-support', '1')
+}
 
 const hasSingleInstanceLock =
   process.env.SF6_SCORER_DISABLE_SINGLE_INSTANCE === '1' || app.requestSingleInstanceLock()
@@ -196,7 +229,10 @@ function currentSnapshot(): AppSnapshot {
   }
 }
 
-function loadRenderer(window: BrowserWindow, page: 'index.html' | 'chart.html'): void {
+function loadRenderer(
+  window: BrowserWindow,
+  page: 'index.html' | 'chart.html' | 'settings.html'
+): void {
   const devUrl = process.env['ELECTRON_RENDERER_URL']
   if (devUrl) {
     void window.loadURL(`${devUrl.replace(/\/$/, '')}/${page}`)
@@ -232,6 +268,83 @@ function readBounds(key: string, minWidth: number, minHeight: number): Electron.
 function saveBounds(key: string, window: BrowserWindow | null): void {
   if (!repo || !window || window.isDestroyed()) return
   repo.setSetting(key, JSON.stringify(window.getBounds()))
+}
+
+function currentWorkArea(saved: Electron.Rectangle | null): Electron.Rectangle {
+  return saved ? screen.getDisplayMatching(saved).workArea : screen.getPrimaryDisplay().workArea
+}
+
+function resolveWindowBounds(
+  key: string,
+  defaultSize: { width: number; height: number },
+  minWidth: number,
+  minHeight: number
+): Electron.Rectangle {
+  const saved = readBounds(key, minWidth, minHeight)
+  return resolveDisplayWindowBounds(saved, defaultSize, currentWorkArea(saved), minWidth, minHeight)
+}
+
+function refitWindowToDisplay(
+  window: BrowserWindow | null,
+  minWidth: number,
+  minHeight: number
+): void {
+  if (!window || window.isDestroyed()) return
+  const bounds = window.getBounds()
+  const next = fitBoundsToWorkArea(
+    bounds,
+    screen.getDisplayMatching(bounds).workArea,
+    minWidth,
+    minHeight
+  )
+  if (!displayRectsEqual(bounds, next)) window.setBounds(next)
+}
+
+function appWindows(): BrowserWindow[] {
+  return [mainWindow, chartWindow, settingsWindow].filter(
+    (window): window is BrowserWindow => Boolean(window && !window.isDestroyed())
+  )
+}
+
+function currentUiZoomFactor(): number {
+  return parseUiZoom(repo?.getSetting(UI_ZOOM_SETTING_KEY))
+}
+
+function configureWindowDisplay(window: BrowserWindow): void {
+  window.webContents.on('did-finish-load', () => {
+    if (window.isDestroyed()) return
+    void window.webContents.setVisualZoomLevelLimits(1, 1).catch(() => undefined)
+    window.webContents.setZoomFactor(currentUiZoomFactor())
+  })
+}
+
+function applyUiZoomToWindows(factor: number): void {
+  for (const window of appWindows()) {
+    window.webContents.setZoomFactor(factor)
+    window.webContents.send('ui:zoom', factor)
+  }
+}
+
+function setUiZoomFactor(factor: number): number {
+  const next = clampUiZoom(factor)
+  repo.setSetting(UI_ZOOM_SETTING_KEY, String(next))
+  applyUiZoomToWindows(next)
+  return next
+}
+
+function adjustUiZoom(delta: number): number {
+  return setUiZoomFactor(stepUiZoom(currentUiZoomFactor(), delta))
+}
+
+function displayInfo(): DisplayInfo {
+  const display = screen.getPrimaryDisplay()
+  return {
+    scaleFactor: display.scaleFactor,
+    workArea: display.workArea,
+    zoomFactor: currentUiZoomFactor(),
+    zoomMin: UI_ZOOM_MIN,
+    zoomMax: UI_ZOOM_MAX
+  }
 }
 
 function mainBoundsKey(): string {
@@ -307,11 +420,16 @@ function applyAutoLaunch(enabled: boolean): void {
 }
 
 function createMainWindow(options: { startHidden?: boolean } = {}): void {
-  const saved = readBounds(mainBoundsKey(), 920, 620)
+  const bounds = resolveWindowBounds(
+    mainBoundsKey(),
+    MAIN_DEFAULT_SIZE,
+    MAIN_MIN_SIZE.width,
+    MAIN_MIN_SIZE.height
+  )
   mainWindow = new BrowserWindow({
-    ...(saved ?? { width: 1080, height: 720 }),
-    minWidth: 920,
-    minHeight: 620,
+    ...bounds,
+    minWidth: MAIN_MIN_SIZE.width,
+    minHeight: MAIN_MIN_SIZE.height,
     show: false,
     frame: true,
     backgroundColor: '#111116',
@@ -322,6 +440,7 @@ function createMainWindow(options: { startHidden?: boolean } = {}): void {
       contextIsolation: true
     }
   })
+  configureWindowDisplay(mainWindow)
 
   mainWindow.on('ready-to-show', () => {
     if (!options.startHidden) mainWindow?.show()
@@ -340,6 +459,49 @@ function createMainWindow(options: { startHidden?: boolean } = {}): void {
     }
   })
   loadRenderer(mainWindow, 'index.html')
+}
+
+function createSettingsWindow(): void {
+  if (settingsWindow && !settingsWindow.isDestroyed()) {
+    if (settingsWindow.isMinimized()) settingsWindow.restore()
+    settingsWindow.show()
+    settingsWindow.focus()
+    return
+  }
+
+  const bounds = resolveWindowBounds(
+    'settingsBounds',
+    SETTINGS_DEFAULT_SIZE,
+    SETTINGS_MIN_SIZE.width,
+    SETTINGS_MIN_SIZE.height
+  )
+  settingsWindow = new BrowserWindow({
+    ...bounds,
+    minWidth: SETTINGS_MIN_SIZE.width,
+    minHeight: SETTINGS_MIN_SIZE.height,
+    show: false,
+    frame: true,
+    backgroundColor: '#111116',
+    autoHideMenuBar: true,
+    webPreferences: {
+      preload: join(__dirname, '../preload/index.js'),
+      sandbox: false,
+      contextIsolation: true
+    }
+  })
+  configureWindowDisplay(settingsWindow)
+  settingsWindow.on('ready-to-show', () => {
+    if (!settingsWindow) return
+    settingsWindow.show()
+    settingsWindow.focus()
+  })
+  settingsWindow.on('close', () => {
+    saveBounds('settingsBounds', settingsWindow)
+  })
+  settingsWindow.on('closed', () => {
+    settingsWindow = null
+  })
+  loadRenderer(settingsWindow, 'settings.html')
 }
 
 function scheduleStartupUpdateCheck(): void {
@@ -388,11 +550,16 @@ function createChartWindow(options: { showInactive?: boolean } = {}): void {
 
   const mode = chartMode()
   const size = mode === 'pro' ? PRO_SIZE : MINI_SIZE
-  const saved = readBounds(chartBoundsKey(mode), 360, 300)
+  const bounds = resolveWindowBounds(
+    chartBoundsKey(mode),
+    size,
+    CHART_MIN_SIZE.width,
+    CHART_MIN_SIZE.height
+  )
   chartWindow = new BrowserWindow({
-    ...(saved ?? size),
-    minWidth: 360,
-    minHeight: 300,
+    ...bounds,
+    minWidth: CHART_MIN_SIZE.width,
+    minHeight: CHART_MIN_SIZE.height,
     show: false,
     frame: false,
     transparent: true,
@@ -405,6 +572,7 @@ function createChartWindow(options: { showInactive?: boolean } = {}): void {
       contextIsolation: true
     }
   })
+  configureWindowDisplay(chartWindow)
 
   chartWindow.setOpacity(chartOpacity())
   chartWindow.on('ready-to-show', () => {
@@ -478,6 +646,55 @@ function syncGameMonitor(): void {
   gameRunning = false
 }
 
+function performMemoryOptimization(reason: MemoryOptimizeReason): MemoryOptimizeResult {
+  const clearedLeagueEntries = opponentLeagueCache.size
+  opponentLeagueCache.clear()
+  const clearedPlayDataEntries = playDataCache.size()
+  playDataCache.clear()
+  const at = Date.now()
+  idleMemoryScheduler?.markOptimized(at)
+  repo.setSetting(MEMORY_LAST_OPTIMIZE_SETTING_KEY, String(at))
+  const result: MemoryOptimizeResult = {
+    ok: true,
+    at,
+    reason,
+    clearedLeagueEntries,
+    clearedPlayDataEntries
+  }
+  for (const window of appWindows()) {
+    window.webContents.send('system:memoryOptimized', result)
+  }
+  return result
+}
+
+function memoryStatus(): MemoryStatus {
+  const lastOptimizedAt = Number(repo.getSetting(MEMORY_LAST_OPTIMIZE_SETTING_KEY))
+  return {
+    enabled: parseIdleMemoryEnabled(repo.getSetting(IDLE_MEMORY_SETTING_KEY)),
+    lastOptimizedAt:
+      Number.isFinite(lastOptimizedAt) && lastOptimizedAt > 0 ? lastOptimizedAt : null,
+    idleThresholdSeconds: IDLE_MEMORY_IDLE_THRESHOLD_SECONDS,
+    cooldownMinutes: Math.round(IDLE_MEMORY_COOLDOWN_MS / 60_000)
+  }
+}
+
+function syncIdleMemoryScheduler(): void {
+  if (idleMemoryScheduler) {
+    idleMemoryScheduler.stop()
+    idleMemoryScheduler = null
+  }
+  if (process.env.SF6_SCORER_DISABLE_IDLE_MEMORY === '1') return
+  if (!parseIdleMemoryEnabled(repo.getSetting(IDLE_MEMORY_SETTING_KEY))) return
+  const scheduler = new IdleMemoryScheduler({
+    getIdleSeconds: () => powerMonitor.getSystemIdleTime(),
+    onOptimize: () => {
+      performMemoryOptimization('idle')
+    }
+  })
+  idleMemoryScheduler = scheduler
+  scheduler.start()
+}
+
 function applyChartMode(mode: ChartMode): void {
   const previousMode = chartMode()
   saveBounds(chartBoundsKey(previousMode), chartWindow)
@@ -485,16 +702,14 @@ function applyChartMode(mode: ChartMode): void {
   if (!chartWindow) return
   const alwaysOnTop = chartAlwaysOnTop(mode)
   chartWindow.setAlwaysOnTop(alwaysOnTop)
-  const saved = readBounds(chartBoundsKey(mode), 360, 300)
-  if (saved) {
-    chartWindow.setBounds(saved)
-  } else {
-    chartWindow.setSize(
-      mode === 'pro' ? PRO_SIZE.width : MINI_SIZE.width,
-      mode === 'pro' ? PRO_SIZE.height : MINI_SIZE.height
-    )
-    chartWindow.center()
-  }
+  const defaultSize = mode === 'pro' ? PRO_SIZE : MINI_SIZE
+  const bounds = resolveWindowBounds(
+    chartBoundsKey(mode),
+    defaultSize,
+    CHART_MIN_SIZE.width,
+    CHART_MIN_SIZE.height
+  )
+  chartWindow.setBounds(bounds)
   chartWindow.webContents.send('chart:mode', mode)
   chartWindow.webContents.send('chart:alwaysOnTop', alwaysOnTop)
 }
@@ -1309,6 +1524,9 @@ function registerIpc(): void {
     if ((GAME_AUTOMATION_SETTING_KEYS as readonly string[]).includes(key)) {
       syncGameMonitor()
     }
+    if (key === IDLE_MEMORY_SETTING_KEY) {
+      syncIdleMemoryScheduler()
+    }
     if (
       key === ANTI_TILT_SETTING_KEYS.enabled ||
       key === ANTI_TILT_SETTING_KEYS.threshold ||
@@ -1512,6 +1730,24 @@ function registerIpc(): void {
     app.relaunch()
     app.quit()
   })
+
+  ipcMain.on('settings:open', () => createSettingsWindow())
+
+  ipcMain.on('settings:close', () => settingsWindow?.close())
+
+  ipcMain.handle('display:getZoom', async () => currentUiZoomFactor())
+
+  ipcMain.handle('display:adjustZoom', async (_event, delta: number) => adjustUiZoom(delta))
+
+  ipcMain.handle('display:setZoom', async (_event, factor: number) => setUiZoomFactor(factor))
+
+  ipcMain.handle('display:info', async (): Promise<DisplayInfo> => displayInfo())
+
+  ipcMain.handle('system:memoryOptimize', async (): Promise<MemoryOptimizeResult> =>
+    performMemoryOptimization('manual')
+  )
+
+  ipcMain.handle('system:memoryStatus', async (): Promise<MemoryStatus> => memoryStatus())
 }
 
 app.whenReady().then(async () => {
@@ -1551,8 +1787,14 @@ app.whenReady().then(async () => {
   if (savedAutoLaunch !== null) applyAutoLaunch(savedAutoLaunch === '1')
   createMainWindow({ startHidden: shouldStartHidden(process.argv, trayCreated) })
   syncGameMonitor()
+  syncIdleMemoryScheduler()
   scheduleStartupUpdateCheck()
   scheduleAutoBackup()
+  screen.on('display-metrics-changed', () => {
+    refitWindowToDisplay(mainWindow, MAIN_MIN_SIZE.width, MAIN_MIN_SIZE.height)
+    refitWindowToDisplay(chartWindow, CHART_MIN_SIZE.width, CHART_MIN_SIZE.height)
+    refitWindowToDisplay(settingsWindow, SETTINGS_MIN_SIZE.width, SETTINGS_MIN_SIZE.height)
+  })
 
   if (hasSavedSession(sessionPath) && repo.listPlayers().length > 0) {
     const result = startSync()
@@ -1578,6 +1820,7 @@ app.on('before-quit', () => {
   if (repo) {
     saveBounds(mainBoundsKey(), mainWindow)
     saveBounds(chartBoundsKey(chartMode()), chartWindow)
+    saveBounds('settingsBounds', settingsWindow)
   }
   if (trayAvailable()) {
     tray?.destroy()
@@ -1586,6 +1829,10 @@ app.on('before-quit', () => {
   if (gameMonitor) {
     gameMonitor.stop()
     gameMonitor = null
+  }
+  if (idleMemoryScheduler) {
+    idleMemoryScheduler.stop()
+    idleMemoryScheduler = null
   }
   if (autoBackupTimer) {
     clearInterval(autoBackupTimer)
