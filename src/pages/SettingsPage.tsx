@@ -6,6 +6,11 @@ import type {
   UpdateProgress
 } from '@shared/types'
 import { parseRecentTargets, RECENT_TARGETS_SETTING_KEY } from '@shared/recentTargets'
+import {
+  AUTO_LAUNCH_SETTING_KEY,
+  CLOSE_TO_TRAY_SETTING_KEY,
+  parseBooleanSetting
+} from '@shared/systemSettings'
 import { PageHeader } from '../components/Page'
 import {
   parseReviewTagOptions,
@@ -56,6 +61,8 @@ export function SettingsPage() {
   const [chartMode, setChartMode] = useState<ChartMode>('mini')
   const [alwaysOnTop, setAlwaysOnTop] = useState(true)
   const [opacity, setOpacity] = useState(1)
+  const [closeToTray, setCloseToTray] = useState(false)
+  const [autoLaunch, setAutoLaunch] = useState(false)
   const [autoBackup, setAutoBackup] = useState(true)
   const [backupStatus, setBackupStatus] = useState<AutoBackupStatus | null>(null)
   const [busy, setBusy] = useState(false)
@@ -120,6 +127,13 @@ export function SettingsPage() {
     void window.api.getSetting('chartOpacity').then((value) => {
       const next = Number(value)
       if (Number.isFinite(next)) setOpacity(Math.min(1, Math.max(0.2, next)))
+    })
+    void Promise.all([
+      window.api.getSetting(CLOSE_TO_TRAY_SETTING_KEY),
+      window.api.getSetting(AUTO_LAUNCH_SETTING_KEY)
+    ]).then(([closeValue, launchValue]) => {
+      setCloseToTray(parseBooleanSetting(closeValue))
+      setAutoLaunch(parseBooleanSetting(launchValue))
     })
     void Promise.all([
       window.api.getSetting('antiTiltEnabled'),
@@ -245,6 +259,18 @@ export function SettingsPage() {
     window.api.chartSetOpacity(value)
   }
 
+  const applyCloseToTray = async (value: boolean): Promise<void> => {
+    setCloseToTray(value)
+    await window.api.setSetting(CLOSE_TO_TRAY_SETTING_KEY, value ? '1' : '0')
+    setMessage(value ? '关闭主窗口时将最小化到系统托盘' : '关闭主窗口时将退出应用')
+  }
+
+  const applyAutoLaunch = async (value: boolean): Promise<void> => {
+    setAutoLaunch(value)
+    await window.api.setSetting(AUTO_LAUNCH_SETTING_KEY, value ? '1' : '0')
+    setMessage(value ? '已开启开机自动启动（启动时隐藏到托盘）' : '已关闭开机自动启动')
+  }
+
   const checkUpdates = async (): Promise<void> => {
     setCheckingUpdate(true)
     setUpdateProgress(null)
@@ -277,7 +303,7 @@ export function SettingsPage() {
 
   return (
     <div className="page">
-      <PageHeader title="设置" subtitle="账号、同步、图表窗口与 OBS 叠加层" />
+      <PageHeader title="设置" subtitle="账号、同步、图表窗口、系统托盘与 OBS 叠加层" />
 
       <div className="settings-grid">
         <section className="card">
@@ -609,6 +635,34 @@ export function SettingsPage() {
             />
             <span className="muted">{Math.round(opacity * 100)}%</span>
           </div>
+        </section>
+
+        <section className="card system-card">
+          <div className="card-header">
+            <h2>系统集成</h2>
+            <span className={closeToTray ? 'badge active' : 'badge'}>
+              {closeToTray ? '后台运行' : '关闭即退出'}
+            </span>
+          </div>
+          <label className="check-row">
+            <input
+              type="checkbox"
+              checked={closeToTray}
+              onChange={(event) => void applyCloseToTray(event.target.checked)}
+            />
+            <span>关闭主窗口时最小化到系统托盘（后台继续同步）</span>
+          </label>
+          <label className="check-row">
+            <input
+              type="checkbox"
+              checked={autoLaunch}
+              onChange={(event) => void applyAutoLaunch(event.target.checked)}
+            />
+            <span>开机自动启动（启动时隐藏到系统托盘）</span>
+          </label>
+          <p className="muted small">
+            托盘菜单可打开主窗口、Mini / Pro 图表或退出应用。关闭到托盘后请从托盘菜单退出。
+          </p>
         </section>
 
         <section className="card">

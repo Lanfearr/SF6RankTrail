@@ -366,7 +366,12 @@ const main = async (): Promise<void> => {
 
   const app = await electron.launch({
     args: ['.', `--user-data-dir=${userData}`],
-    env: { ...process.env, SF6_SCORER_DISABLE_SINGLE_INSTANCE: '1' }
+    env: {
+      ...process.env,
+      SF6_SCORER_DISABLE_SINGLE_INSTANCE: '1',
+      SF6_SCORER_DISABLE_TRAY: '1',
+      SF6_SCORER_DISABLE_LOGIN_ITEM: '1'
+    }
   })
   try {
     const window = await app.firstWindow()
@@ -1015,6 +1020,42 @@ const main = async (): Promise<void> => {
     assert.equal(await window.locator('.player-tag').count(), 2)
     await window.waitForSelector('.card:has-text("自动备份")', { timeout: 5_000 })
     assert.equal(await window.textContent('.card:has-text("自动备份") .badge'), '已启用')
+
+    // Phase 3 S3: tray / auto-launch settings
+    await window.waitForSelector('.system-card', { timeout: 5_000 })
+    assert.equal(await window.textContent('.system-card .badge'), '关闭即退出')
+    await window.click('.system-card input[type="checkbox"] >> nth=0')
+    await window.waitForFunction(
+      () => document.querySelector('.system-card .badge')?.textContent === '后台运行',
+      undefined,
+      { timeout: 5_000 }
+    )
+    await window.click('.system-card input[type="checkbox"] >> nth=1')
+    const savedSystemSettings = await window.evaluate(() => {
+      const api = (
+        window as unknown as {
+          api: { getSetting: (key: string) => Promise<string | null> }
+        }
+      ).api
+      return Promise.all([api.getSetting('closeToTray'), api.getSetting('autoLaunch')])
+    })
+    assert.deepEqual(savedSystemSettings, ['1', '1'])
+    await window.click('.system-card input[type="checkbox"] >> nth=0')
+    await window.click('.system-card input[type="checkbox"] >> nth=1')
+    await window.waitForFunction(
+      () => document.querySelector('.system-card .badge')?.textContent === '关闭即退出',
+      undefined,
+      { timeout: 5_000 }
+    )
+    const resetSystemSettings = await window.evaluate(() => {
+      const api = (
+        window as unknown as {
+          api: { getSetting: (key: string) => Promise<string | null> }
+        }
+      ).api
+      return Promise.all([api.getSetting('closeToTray'), api.getSetting('autoLaunch')])
+    })
+    assert.deepEqual(resetSystemSettings, ['0', '0'])
     await window.click('.card:has-text("自动备份") button:has-text("立即备份")')
     await window.waitForFunction(
       () => document.querySelector('.toast')?.textContent?.startsWith('已备份到'),

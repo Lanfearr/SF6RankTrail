@@ -24,6 +24,16 @@ import {
   formatShareDate,
   shareResultLabel
 } from '../src/lib/shareCard'
+import {
+  AUTO_LAUNCH_HIDDEN_FLAG,
+  AUTO_LAUNCH_SETTING_KEY,
+  CLOSE_TO_TRAY_SETTING_KEY,
+  buildAutoLaunchOptions,
+  parseBooleanSetting,
+  shouldHideOnClose,
+  shouldKeepRunningInTray,
+  shouldStartHidden
+} from '../shared/systemSettings'
 
 const testProLayout = (): void => {
   const defaults = defaultProLayout()
@@ -221,7 +231,54 @@ const testShareImage = (): void => {
   assert.ok(normalizeShareFilename('a'.repeat(200)).length <= 84)
 }
 
+const testSystemSettings = (): void => {
+  assert.equal(CLOSE_TO_TRAY_SETTING_KEY, 'closeToTray')
+  assert.equal(AUTO_LAUNCH_SETTING_KEY, 'autoLaunch')
+  assert.equal(AUTO_LAUNCH_HIDDEN_FLAG, '--hidden')
+
+  assert.equal(parseBooleanSetting('1'), true)
+  assert.equal(parseBooleanSetting('0'), false)
+  assert.equal(parseBooleanSetting(null), false)
+  assert.equal(parseBooleanSetting(null, true), true)
+  assert.equal(parseBooleanSetting('other'), false)
+  assert.equal(parseBooleanSetting('other', true), true)
+
+  assert.equal(shouldStartHidden(['app.exe'], true), false)
+  assert.equal(shouldStartHidden(['app.exe', '--hidden'], false), false)
+  assert.equal(shouldStartHidden(['app.exe', '--hidden'], true), true)
+
+  assert.equal(shouldHideOnClose(true, true, false), true)
+  assert.equal(shouldHideOnClose(false, true, false), false)
+  assert.equal(shouldHideOnClose(true, false, false), false)
+  assert.equal(shouldHideOnClose(true, true, true), false)
+  assert.equal(shouldKeepRunningInTray(true, true), true)
+  assert.equal(shouldKeepRunningInTray(true, false), false)
+  assert.equal(shouldKeepRunningInTray(false, true), false)
+
+  assert.deepEqual(buildAutoLaunchOptions(true, 'C:/App/sf6.exe', true), {
+    openAtLogin: true,
+    path: 'C:/App/sf6.exe',
+    args: ['--hidden']
+  })
+  assert.deepEqual(buildAutoLaunchOptions(false, 'C:/App/sf6.exe', true), {
+    openAtLogin: false,
+    path: 'C:/App/sf6.exe',
+    args: []
+  })
+  assert.deepEqual(buildAutoLaunchOptions(true, 'C:/electron.exe', false, 'C:/project'), {
+    openAtLogin: true,
+    path: 'C:/electron.exe',
+    args: ['C:/project', '--hidden']
+  })
+  assert.deepEqual(buildAutoLaunchOptions(false, 'C:/electron.exe', false, 'C:/project'), {
+    openAtLogin: false,
+    path: 'C:/electron.exe',
+    args: ['C:/project']
+  })
+}
+
 testProLayout()
 testShareCard()
 testShareImage()
+testSystemSettings()
 console.log('[phase3-selftest] OK')

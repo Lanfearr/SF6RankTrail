@@ -5,9 +5,11 @@ import {
   clipboard,
   dialog,
   ipcMain,
+  Menu,
   nativeImage,
   screen,
-  shell
+  shell,
+  Tray
 } from 'electron'
 import {
   copyFileSync,
@@ -63,6 +65,16 @@ import {
   normalizeShareFilename
 } from '../shared/shareImage'
 import {
+  AUTO_LAUNCH_SETTING_KEY,
+  CLOSE_TO_TRAY_SETTING_KEY,
+  buildAutoLaunchOptions,
+  parseBooleanSetting,
+  shouldHideOnClose,
+  shouldKeepRunningInTray,
+  shouldStartHidden
+} from '../shared/systemSettings'
+import { TRAY_ICON_DATA_URL } from './trayIcon'
+import {
   ANTI_TILT_SETTING_KEYS,
   AntiTiltDetector,
   buildAntiTiltHtml,
@@ -104,6 +116,7 @@ const PLAY_DATA_CACHE_TTL_MS = 10 * 60 * 1000
 let mainWindow: BrowserWindow | null = null
 let chartWindow: BrowserWindow | null = null
 let antiTiltWindow: BrowserWindow | null = null
+let tray: Tray | null = null
 const antiTiltDetectors = new Map<string, AntiTiltDetector>()
 let repo: Repository
 let database: Db
@@ -129,10 +142,7 @@ if (!hasSingleInstanceLock) {
   app.quit()
 } else {
   app.on('second-instance', () => {
-    if (!mainWindow) return
-    if (mainWindow.isMinimized()) mainWindow.restore()
-    mainWindow.show()
-    mainWindow.focus()
+    showMainWindow()
   })
 }
 
@@ -215,7 +225,71 @@ function chartBoundsKey(mode: ChartMode): string {
   return mode === 'pro' ? 'chartProBounds' : 'chartMiniBounds'
 }
 
-function createMainWindow(): void {
+function closeToTrayEnabled(): boolean {
+  return parseBooleanSetting(repo?.getSetting(CLOSE_TO_TRAY_SETTING_KEY))
+}
+
+function trayAvailable(): boolean {
+  return Boolean(tray && !tray.isDestroyed())
+}
+
+function showMainWindow(): void {
+  if (!app.isReady() || !repo) return
+  if (!mainWindow || mainWindow.isDestroyed()) createMainWindow()
+  if (!mainWindow || mainWindow.isDestroyed()) return
+  if (mainWindow.isMinimized()) mainWindow.restore()
+  mainWindow.show()
+  mainWindow.focus()
+}
+
+function openChartFromTray(mode: ChartMode): void {
+  if (!repo) return
+  applyChartMode(mode)
+  createChartWindow()
+  if (!chartWindow || chartWindow.isDestroyed()) return
+  if (chartWindow.isMinimized()) chartWindow.restore()
+  chartWindow.show()
+  chartWindow.focus()
+}
+
+function createTray(): boolean {
+  if (process.env.SF6_SCORER_DISABLE_TRAY === '1' || trayAvailable()) return trayAvailable()
+  try {
+    const image = nativeImage.createFromDataURL(TRAY_ICON_DATA_URL)
+    if (image.isEmpty()) return false
+    tray = new Tray(image)
+    tray.setToolTip('SF6 RankTrail')
+    tray.setContextMenu(
+      Menu.buildFromTemplate([
+        { label: '打开主窗口', click: () => showMainWindow() },
+        { label: '打开 Mini 图表', click: () => openChartFromTray('mini') },
+        { label: '打开 Pro 图表', click: () => openChartFromTray('pro') },
+        { type: 'separator' },
+        { label: '退出', click: () => app.quit() }
+      ])
+    )
+    tray.on('click', () => showMainWindow())
+    tray.on('double-click', () => showMainWindow())
+    return true
+  } catch (error) {
+    console.error('tray failed:', error)
+    tray = null
+    return false
+  }
+}
+
+function applyAutoLaunch(enabled: boolean): void {
+  if (process.env.SF6_SCORER_DISABLE_LOGIN_ITEM === '1') return
+  try {
+    app.setLoginItemSettings(
+      buildAutoLaunchOptions(enabled, process.execPath, app.isPackaged, app.getAppPath())
+    )
+  } catch (error) {
+    console.error('auto launch failed:', error)
+  }
+}
+
+function createMainWindow(options: { startHidden?: boolean } = {}): void {
   const saved = readBounds(mainBoundsKey(), 920, 620)
   mainWindow = new BrowserWindow({
     ...(saved ?? { width: 1080, height: 720 }),
@@ -232,11 +306,21 @@ function createMainWindow(): void {
     }
   })
 
-  mainWindow.on('ready-to-show', () => mainWindow?.show())
-  mainWindow.on('close', () => saveBounds(mainBoundsKey(), mainWindow))
+  mainWindow.on('ready-to-show', () => {
+    if (!options.startHidden) mainWindow?.show()
+  })
+  mainWindow.on('close', (event) => {
+    saveBounds(mainBoundsKey(), mainWindow)
+    if (shouldHideOnClose(closeToTrayEnabled(), trayAvailable(), quitting)) {
+      event.preventDefault()
+      mainWindow?.hide()
+    }
+  })
   mainWindow.on('closed', () => {
     mainWindow = null
-    if (!quitting) app.quit()
+    if (!quitting && !shouldKeepRunningInTray(closeToTrayEnabled(), trayAvailable())) {
+      app.quit()
+    }
   })
   loadRenderer(mainWindow, 'index.html')
 }
@@ -1137,6 +1221,9 @@ function registerIpc(): void {
     if (key === 'autoBackup') {
       scheduleAutoBackup()
     }
+    if (key === AUTO_LAUNCH_SETTING_KEY) {
+      applyAutoLaunch(value === '1')
+    }
     if (
       key === ANTI_TILT_SETTING_KEYS.enabled ||
       key === ANTI_TILT_SETTING_KEYS.threshold ||
@@ -1335,7 +1422,10 @@ app.whenReady().then(async () => {
   }
 
   registerIpc()
-  createMainWindow()
+  const trayCreated = createTray()
+  const savedAutoLaunch = repo.getSetting(AUTO_LAUNCH_SETTING_KEY)
+  if (savedAutoLaunch !== null) applyAutoLaunch(savedAutoLaunch === '1')
+  createMainWindow({ startHidden: shouldStartHidden(process.argv, trayCreated) })
   scheduleStartupUpdateCheck()
   scheduleAutoBackup()
 
@@ -1347,12 +1437,14 @@ app.whenReady().then(async () => {
   }
 
   app.on('activate', () => {
-    if (!mainWindow) createMainWindow()
+    showMainWindow()
   })
 })
 
 app.on('window-all-closed', () => {
-  if (process.platform !== 'darwin') app.quit()
+  if (process.platform === 'darwin') return
+  if (!quitting && shouldKeepRunningInTray(closeToTrayEnabled(), trayAvailable())) return
+  app.quit()
 })
 
 app.on('before-quit', () => {
@@ -1361,6 +1453,10 @@ app.on('before-quit', () => {
   if (repo) {
     saveBounds(mainBoundsKey(), mainWindow)
     saveBounds(chartBoundsKey(chartMode()), chartWindow)
+  }
+  if (trayAvailable()) {
+    tray?.destroy()
+    tray = null
   }
   if (autoBackupTimer) {
     clearInterval(autoBackupTimer)
