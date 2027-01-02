@@ -701,6 +701,41 @@ const main = async (): Promise<void> => {
     assert.equal(await window.locator('.report-matrix-card').getAttribute('data-my-count'), '3')
     assert.equal(await window.locator('.report-matrix-card').getAttribute('data-opp-count'), '5')
 
+    await window.click('.report-tabs button:has-text("K 线图")')
+    await window.waitForSelector(
+      '.report-kline-card[data-kline-character="Cammy"][data-kline-auto="true"]',
+      { timeout: 5_000 }
+    )
+    assert.ok(
+      ((await window.textContent('.report-kline-hint')) ?? '').includes(
+        '已自动使用最近使用的角色「Cammy」'
+      )
+    )
+    await window.waitForSelector('.report-kline-card .chart-wrap[data-chart-mode="kline"]', {
+      timeout: 8_000
+    })
+    const klineWrap = window.locator('.report-kline-card .chart-wrap')
+    assert.equal(await klineWrap.getAttribute('data-kline-kind'), 'MR')
+    assert.equal(await klineWrap.getAttribute('data-kline-bucket'), 'day')
+    assert.ok(Number(await klineWrap.getAttribute('data-point-count')) >= 1)
+    assert.ok((await window.locator('.report-kline-card canvas').count()) > 0)
+    await window.click('.report-kline-controls button:has-text("LP")')
+    await window.waitForFunction(
+      () => document.querySelector('.report-kline-card .chart-wrap')?.getAttribute('data-kline-kind') === 'LP',
+      undefined,
+      { timeout: 5_000 }
+    )
+    await window.click('.report-kline-controls button:has-text("按场次")')
+    await window.waitForFunction(
+      () => document.querySelector('.report-kline-card .chart-wrap')?.getAttribute('data-kline-bucket') === 'match',
+      undefined,
+      { timeout: 5_000 }
+    )
+    assert.equal(await klineWrap.getAttribute('data-point-count'), '3')
+    assert.equal(await klineWrap.getAttribute('data-kline-volume'), '3')
+    await window.click('.report-tabs button:has-text("胜率报告")')
+    await window.waitForSelector('.winrate-report', { timeout: 5_000 })
+
     await window.click('.report-preset-pills button:has-text("自定义")')
     await window.waitForSelector('input[aria-label="开始日期"]', { timeout: 5_000 })
     assert.ok(
@@ -733,6 +768,25 @@ const main = async (): Promise<void> => {
     const ryuSummaryText = (await window.textContent('.report-summary-list')) ?? ''
     assert.ok(ryuSummaryText.includes('共 2 场对局：1 胜 1 负，胜率 50%。'))
     assert.ok(ryuSummaryText.includes('最新分数：MR 1,785（Ryu） / LP 11,985（Ryu）。'))
+
+    await window.click('.report-tabs button:has-text("K 线图")')
+    await window.waitForSelector(
+      '.report-kline-card[data-kline-character="Ryu"][data-kline-auto="false"]',
+      { timeout: 5_000 }
+    )
+    await window.waitForSelector('.report-kline-card .chart-wrap[data-chart-mode="kline"]', {
+      timeout: 8_000
+    })
+    const ryuKlineWrap = window.locator('.report-kline-card .chart-wrap')
+    assert.equal(await ryuKlineWrap.getAttribute('data-kline-kind'), 'MR')
+    assert.equal(await ryuKlineWrap.getAttribute('data-kline-bucket'), 'day')
+    await window.click('.report-kline-controls button:has-text("按场次")')
+    await window.waitForFunction(
+      () => document.querySelector('.report-kline-card .chart-wrap')?.getAttribute('data-kline-bucket') === 'match',
+      undefined,
+      { timeout: 5_000 }
+    )
+    assert.equal(await ryuKlineWrap.getAttribute('data-point-count'), '3')
 
     await window.click('.nav-item:has-text("数据导出 / 备份")')
     await window.waitForSelector('.export-card', { timeout: 5_000 })

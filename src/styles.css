@@ -2654,3 +2654,37 @@ button.chart-icon:focus-visible {
 .report-matrix-table td[data-matches='0'] {
   opacity: 0.45;
 }
+
+.report-kline-header {
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.report-kline-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.report-kline-hint {
+  margin: 0;
+  font-size: 12px;
+}
+
+.report-kline-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  font-size: 11px;
+}
+
+.report-kline-panel {
+  display: flex;
+  height: 360px;
+  min-height: 360px;
+}
+
+.report-kline-panel .chart-wrap {
+  min-height: 0;
+}

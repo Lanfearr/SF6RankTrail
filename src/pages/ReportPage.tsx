@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from 'react'
-import type { BattleMode } from '@shared/types'
+import type { BattleMode, CharacterStat } from '@shared/types'
 import { BucketStatsSection } from '../components/BucketStatsSection'
 import { CharacterMatrixSection } from '../components/CharacterMatrixSection'
-import { EmptyState, LoadingBlock, PageHeader } from '../components/Page'
+import { KLineSection } from '../components/KLineSection'
+import { EmptyState, PageHeader } from '../components/Page'
 import { PeriodReportSection } from '../components/PeriodReportSection'
 import { ReportFilterBar } from '../components/ReportFilterBar'
 import { WinRateReportSection } from '../components/WinRateReportSection'
@@ -28,7 +29,7 @@ export function ReportPage({ shortId, lastEvent }: Props) {
   const [toDate, setToDate] = useState('')
   const [mode, setMode] = useState<BattleMode | 'all'>('rank')
   const [character, setCharacter] = useState('all')
-  const [characters, setCharacters] = useState<string[]>([])
+  const [characterStats, setCharacterStats] = useState<CharacterStat[]>([])
   const [clock, setClock] = useState(() => Date.now())
 
   useEffect(() => {
@@ -46,22 +47,38 @@ export function ReportPage({ shortId, lastEvent }: Props) {
 
   useEffect(() => {
     if (!shortId) {
-      setCharacters([])
+      setCharacterStats([])
       return
     }
     let cancelled = false
     void window.api
       .characterStats(shortId)
       .then((rows) => {
-        if (!cancelled) setCharacters(rows.map((row) => row.character))
+        if (!cancelled) setCharacterStats(rows)
       })
       .catch(() => {
-        if (!cancelled) setCharacters([])
+        if (!cancelled) setCharacterStats([])
       })
     return () => {
       cancelled = true
     }
   }, [shortId, lastEvent])
+
+  const characters = useMemo(
+    () => characterStats.map((stat) => stat.character),
+    [characterStats]
+  )
+
+  const recentCharacter = useMemo(() => {
+    if (characterStats.length === 0) return null
+    const withTime = characterStats.filter((stat) => stat.lastPlayedAt !== null)
+    if (withTime.length === 0) return characterStats[0]?.character ?? null
+    return (
+      [...withTime].sort(
+        (a, b) => (b.lastPlayedAt ?? 0) - (a.lastPlayedAt ?? 0)
+      )[0]?.character ?? null
+    )
+  }, [characterStats])
 
   const { filter, error, label } = useMemo(
     () =>
@@ -132,10 +149,12 @@ export function ReportPage({ shortId, lastEvent }: Props) {
                     <CharacterMatrixSection filter={filter} />
                   </>
                 )}
-                {tab === 'kline' && (
-                  <div className="card report-placeholder">
-                    <LoadingBlock label="K 线图将在后续步骤接入" />
-                  </div>
+                {tab === 'kline' && filter && (
+                  <KLineSection
+                    filter={filter}
+                    character={character === 'all' ? recentCharacter : character}
+                    autoSelected={character === 'all'}
+                  />
                 )}
               </div>
             </>
