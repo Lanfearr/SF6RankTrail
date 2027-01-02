@@ -8,8 +8,10 @@ import {
   buildKlinePoints,
   buildWinRateReport,
   computeStreaks,
+  rankBucketLabel,
   validateReportFilter
 } from '../shared/report'
+import { rankNameFromLeagueRank, rankNameFromLp, resolveRankName } from '../shared/rank'
 import { buildReportSummary } from '../src/lib/report'
 import type { BattleMode, Match, RatingPoint, ReportFilter } from '../shared/types'
 
@@ -25,6 +27,33 @@ assert.equal(
 assert.ok(validateReportFilter({ shortId: '', from: 0, to: 1000 }))
 assert.ok(validateReportFilter({ shortId: 'X', from: 1000, to: 1000 }))
 assert.ok(validateReportFilter({ shortId: 'X', from: 0, to: 366 * 24 * 60 * 60 * 1000 + 1 }))
+
+// ---------- official rank names ----------
+assert.equal(rankNameFromLeagueRank(10), 'Iron 5')
+assert.equal(rankNameFromLeagueRank(11), 'Bronze 1')
+assert.equal(rankNameFromLeagueRank(33), 'Diamond 3')
+assert.equal(rankNameFromLeagueRank(34), 'Diamond 4')
+assert.equal(rankNameFromLeagueRank(35), 'Diamond 5')
+assert.equal(rankNameFromLeagueRank(36, 0), 'Master')
+assert.equal(rankNameFromLeagueRank(36, null), 'Master')
+assert.equal(rankNameFromLeagueRank(36, 1208), 'Master')
+assert.equal(rankNameFromLeagueRank(36, 1600), 'High Master')
+assert.equal(rankNameFromLeagueRank(36, 1700), 'Grand Master')
+assert.equal(rankNameFromLeagueRank(36, 1800), 'Ultimate Master')
+assert.equal(rankNameFromLeagueRank(39, 0), null)
+assert.equal(rankNameFromLeagueRank(null, 0), null)
+assert.equal(rankNameFromLp(22353), 'Diamond 3')
+assert.equal(rankNameFromLp(43870, 1208), 'Master')
+assert.equal(rankNameFromLp(25000, 1650), 'High Master')
+assert.equal(rankNameFromLp(0), 'Rookie 1')
+assert.equal(rankNameFromLp(-1), null)
+assert.equal(resolveRankName({ leagueRank: 33, lp: 43870 }), 'Diamond 3')
+assert.equal(resolveRankName({ leagueRank: 39, lp: 19000 }), 'Diamond 1')
+assert.equal(resolveRankName({ leagueRank: 39, mr: null, lp: null }), null)
+assert.equal(rankBucketLabel(33), 'Diamond 3')
+assert.equal(rankBucketLabel(36, 1600), 'High Master')
+assert.equal(rankBucketLabel(39), '未定级')
+assert.equal(rankBucketLabel(null), '未知段位')
 
 // ---------- streaks ----------
 assert.deepEqual(computeStreaks(['win', 'win', 'loss', 'draw', 'loss', 'loss', 'loss', 'win']), {
@@ -296,6 +325,10 @@ assert.deepEqual(
   myRankBuckets.map((bucket) => bucket.bucket),
   ['rank:10', 'rank:11', 'rank:12', 'unknown']
 )
+assert.deepEqual(
+  myRankBuckets.map((bucket) => bucket.label),
+  ['Iron 5', 'Bronze 1', 'Bronze 2', '未知段位']
+)
 assert.equal(myRankBuckets[3]?.matches, 1)
 
 const lpBuckets = repo.getBucketStats(allFilter, 'lpDiff')
@@ -336,6 +369,25 @@ const boundaryBuckets = buildBucketStats(
 assert.deepEqual(
   boundaryBuckets.map((bucket) => `${bucket.bucket}:${bucket.matches}`),
   ['mr:lt-100:1', 'mr:-100--50:1', 'mr:-50-0:1', 'mr:0-50:1', 'mr:50-100:1', 'mr:gte100:1', 'unknown:1']
+)
+
+const masterBuckets = buildBucketStats(
+  [
+    { ...fakeMatch(1208, 0), replayId: 'm-1', myRank: 36 },
+    { ...fakeMatch(1600, 0), replayId: 'm-2', myRank: 36 },
+    { ...fakeMatch(1700, 0), replayId: 'm-3', myRank: 36 },
+    { ...fakeMatch(1800, 0), replayId: 'm-4', myRank: 36 }
+  ],
+  'myRank'
+)
+assert.deepEqual(
+  masterBuckets.map((bucket) => `${bucket.bucket}:${bucket.label}:${bucket.matches}`),
+  [
+    'rank:36:master:Master:1',
+    'rank:36:high-master:High Master:1',
+    'rank:36:grand-master:Grand Master:1',
+    'rank:36:ultimate-master:Ultimate Master:1'
+  ]
 )
 
 // ---------- character matrix ----------

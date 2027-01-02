@@ -2,7 +2,7 @@
 
 > 实时追踪《街头霸王 6》LP / MR 分数变化与对局表现的 Windows 桌面应用。
 
-当前版本：`1.9.6` · 平台：Windows 10/11 64 位 · 许可证：MIT
+当前版本：`1.9.7` · 平台：Windows 10/11 64 位 · 许可证：MIT
 
 SF6RankTrail 通过 Capcom 官方 Buckler's Boot Camp 页面同步对局数据（默认排位，可选用休闲/自定义），在本地建立可查询的对战数据库，并提供报告中心、会话统计、角色与对手分析、目标进度、趋势图表与 Play Data。所有数据保存在本机，不需要云服务。
 
@@ -98,6 +98,7 @@ SF6RankTrail 通过 Capcom 官方 Buckler's Boot Camp 页面同步对局数据�
 - 随机选人的对局按实际出战角色记录，并在同步时自动回填近期历史中的 `Random` 记录；超出上述窗口的旧记录保留为 `Random` 并显示占位图标。
 - 当前账号与对手的 Buckler 段位均仅在点击查询或切换赛季时请求，使用资料页赛季列表和公开段位接口，结果在本机缓存 10 分钟。
 - Play Data 仅在点击查询或刷新时请求资料页的 Play Data 数据，主进程缓存 10 分钟；报告中心全部基于本地 SQLite 数据统计，不额外请求网络。
+- 段位名称使用官方英文名（Rookie 1–Diamond 5、Master，Master 以上按 MR 区分 High Master / Grand Master / Ultimate Master）；Buckler 未游玩角色的占位段位不展示。
 - 手动会话默认在超过 3 小时没有新对局或更换角色时自动重置，可在“会话历史”中调整空闲周期为 0.5–24 小时。
 - 所有数据保存在本机 SQLite 数据库中，不会上传到云端。
 

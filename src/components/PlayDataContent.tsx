@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { PlayerPlayDataResult } from '@shared/types'
-import { rankBucketLabel } from '../../shared/report'
+import { resolveRankName } from '../../shared/rank'
 import { formatPlayDuration, formatPlayPercent } from '../lib/playData'
 import { LoadingBlock } from './Page'
 
@@ -17,7 +17,7 @@ interface ContentProps {
 export function PlayDataContent({ result }: ContentProps) {
   const { data } = result
   const playedLeague = data.leagueCharacters.filter(
-    (entry) => entry.isPlayed || entry.mr !== null || entry.lp !== null || entry.leagueRank !== null
+    (entry) => entry.isPlayed || (entry.mr ?? 0) > 0 || (entry.lp ?? 0) > 0
   )
   const achievements = data.achievements
   const empty =
@@ -85,7 +85,13 @@ export function PlayDataContent({ result }: ContentProps) {
                     data-played={entry.isPlayed ? 'true' : 'false'}
                   >
                     <td>{entry.character}</td>
-                    <td>{rankBucketLabel(entry.leagueRank)}</td>
+                    <td>
+                      {resolveRankName({
+                        leagueRank: entry.leagueRank,
+                        mr: entry.mr,
+                        lp: entry.lp
+                      }) ?? '未知段位'}
+                    </td>
                     <td>{formatValue(entry.mr)}</td>
                     <td>{formatValue(entry.lp)}</td>
                     <td>{formatValue(entry.masterRatingRanking)}</td>

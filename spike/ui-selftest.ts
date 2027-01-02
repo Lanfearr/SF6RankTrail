@@ -821,6 +821,15 @@ const main = async (): Promise<void> => {
                 leagueRank: 36,
                 masterLeague: 36,
                 masterRatingRanking: 708636
+              },
+              {
+                character: 'Ken',
+                isPlayed: false,
+                mr: null,
+                lp: null,
+                leagueRank: 39,
+                masterLeague: null,
+                masterRatingRanking: null
               }
             ],
             playPoints: [
@@ -876,10 +885,17 @@ const main = async (): Promise<void> => {
     assert.ok(timeText.includes('11 天 12 小时 29 分'))
     const leagueRow = window.locator('.play-data-table.league-table tr[data-character="Cammy"]')
     const leagueText = (await leagueRow.textContent()) ?? ''
-    assert.ok(leagueText.includes('段位 #36'))
+    assert.ok(leagueText.includes('Master'))
+    assert.ok(!leagueText.includes('段位 #'))
     assert.ok(leagueText.includes('1,208'))
     assert.ok(leagueText.includes('43,870'))
     assert.ok(leagueText.includes('708,636'))
+    assert.equal(await window.locator('.play-data-table.league-table tbody tr').count(), 1)
+    assert.equal(
+      await window.locator('.play-data-table.league-table tr[data-character="Ken"]').count(),
+      0
+    )
+    assert.ok(!((await window.textContent('.play-data-content')) ?? '').includes('未定级'))
     const winrateText =
       (await window.locator('.play-data-table.winrate-table tr[data-character="Cammy"]').textContent()) ??
       ''
