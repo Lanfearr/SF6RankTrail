@@ -1,7 +1,7 @@
 # SF6RankTrail 开发文档
 
 > 实时显示《街头霸王6》LP/MR 分数变化趋势的桌面应用
-> 版本：v1.9.9（技术栈已锁定）
+> 版本：v1.9.10（技术栈已锁定）
 > 状态：开发文档
 
 ---
@@ -584,6 +584,7 @@ npm run spike:m0 -- --short-id <Buckler_ID> --channel chrome --dump
 | 2027-01-02 | 段位名称规范化 | 版本升至 1.9.7；新增 `shared/rank.ts` 将 Buckler 数字 `league_rank` 映射为官方英文段位名（Rookie 1–Diamond 5、Master，Master 以上按 MR 区分 High Master / Grand Master / Ultimate Master）；报告页段位分布与 Play Data 角色段位改用官方名称，修复未游玩角色占位值 39 被显示为“段位 #39”的问题；更新 report/UI 自测 |
 | 2027-01-02 | 历史段位推断修复 | 版本升至 1.9.8；`shared/rank.ts` 新增 `leagueRankFromLp`、`rankBucket`，历史对局缺少 `league_rank` 时按当时 LP 映射段位、`MR > 0` 判定 Master 子段位、占位 39 与 `LP = -1` 归为未定级，只有完全无 LP/MR 的记录保留未知段位；报告页我方/对手段位分布合并新旧桶并按官方名称排列，不修改数据库原始字段；更新 report/UI 自测与文档 |
 | 2027-01-02 | 对战详情显示修正 | 版本升至 1.9.9；修复 `MatchDetailPage` 将 `myMr = 0` 误判为 MR 的问题，新增 `ratingKindForMatch` 统一按 `myMr > 0` 选择 MR 否则 LP；新增 `src/lib/roundResults.ts` 将回合代码转为可读回合结果（含特殊终结方式与未知代码兜底），详情页隐藏原始代码并保留悬停提示；补充 phase1/UI 自测与文档 |
+| 2027-01-02 | 开发路线确认 | 版本升至 1.9.10；确认阶段 0/1/2 已完成（基线 1.9.9），下一步暂停新功能、修复打磨现有版本；记录后续决策：OCR 默认关闭需手动开启、Replay 5B 暂缓仅保留可配置外部接口、阶段 6 只做站内帧数查询页不做 Bot、界面保持仅中文；同步 `LOCAL_ROADMAP.md`（本地未跟踪） |
 
 ---
 
