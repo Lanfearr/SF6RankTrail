@@ -23,6 +23,12 @@ const api: IpcApi = {
   dashboardList: () => ipcRenderer.invoke('dashboard:list'),
   characterStats: (shortId) => ipcRenderer.invoke('stats:characters', shortId),
   seasonReport: (shortId) => ipcRenderer.invoke('stats:seasons', shortId),
+  winRateReport: (filter) => ipcRenderer.invoke('reports:winRate', filter),
+  periodReport: (filter) => ipcRenderer.invoke('reports:period', filter),
+  bucketStats: (filter, dimension) => ipcRenderer.invoke('reports:buckets', filter, dimension),
+  characterMatrix: (filter) => ipcRenderer.invoke('reports:characterMatrix', filter),
+  klineSeries: (filter, kind, character, bucket) =>
+    ipcRenderer.invoke('reports:kline', filter, kind, character, bucket),
   sessionHistory: (shortId, limit, character) =>
     ipcRenderer.invoke('sessions:history', shortId, limit, character),
   matchupStats: (shortId, mode) => ipcRenderer.invoke('stats:matchups', shortId, mode),

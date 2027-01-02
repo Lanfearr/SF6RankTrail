@@ -1,6 +1,6 @@
 {
   "name": "sf6scorer",
-  "version": "1.8.11",
+  "version": "1.9.0",
   "description": "Real-time Street Fighter 6 LP/MR trend tracker with OBS overlay",
   "main": "./out/main/index.js",
   "private": true,
@@ -25,7 +25,8 @@
     "spike:discoverytest": "tsx spike/discovery-selftest.ts",
     "spike:netcheck": "electron spike/electron-fetch-check.cjs",
     "spike:phase1test": "tsx spike/phase1-selftest.ts",
-    "spike:antitilt": "tsx spike/anti-tilt-selftest.ts"
+    "spike:antitilt": "tsx spike/anti-tilt-selftest.ts",
+    "spike:reporttest": "tsx spike/report-selftest.ts"
   },
   "dependencies": {
     "express": "^4.21.2",

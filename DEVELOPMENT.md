@@ -1,7 +1,7 @@
 # SF6RankTrail 开发文档
 
 > 实时显示《街头霸王6》LP/MR 分数变化趋势的桌面应用
-> 版本：v1.8.11（技术栈已锁定）
+> 版本：v1.9.0（技术栈已锁定）
 > 状态：开发文档
 
 ---
@@ -560,6 +560,7 @@ npm run spike:m0 -- --short-id <Buckler_ID> --channel chrome --dump
 | 2027-01-02 | 历史最高段位口径修复 | 版本升至 1.7.2；`历史最高` 模式 LP 继续使用 `leagueinfo(-1, peak:true)`，MR 改为遍历玩家全部赛季调用 `highest/master_rating_info` 逐角色取峰值后合并，丢弃 `leagueinfo(-1)` 返回的当前赛季 MR；逐赛季请求限制 2 并发并间隔节流，容忍个别赛季失败并在结果中提示不完整；主进程沿用 10 分钟缓存，当前账号与对手详情表格标明历史最高 MR/LP 口径并更新解析与合并自测 |
 | 2027-01-02 | 阶段 0：数据源确认与解析基线 | 版本升至 1.7.3；新增 `spike/discover-modes.cjs` 只读探测脚本（保存在 `spike/out/`，不提交敏感样本），确认排位/休闲/自定义/战斗大堂/锦标赛路由与 Play Data 字段；新增 `parseBattleLogModeEntries`、`parsePlayData`、`battleModeFromType` 及 `spike:discoverytest` 脱敏解析测试；修复 `spike/ui-selftest.ts` 旧断言（会话行数 1→5、列数 8→9，以及按角色拆分会话后的会话净上分 +35 MR/+100 LP → +20 MR/+50 LP）；确认 Buckler 网页无 Replay 详情/帧数据接口，路线文档更新阶段 0 结论与 Replay 5A/5B 决策 |
 | 2027-01-02 | 阶段 1：战绩管理与防连败 | 版本升至 1.8.7（1.8.0–1.8.7 分步提交）：数据库 schema v3 新增 `mode`、`round_results`、`my_rank`、`opp_rank` 列与 `match_favorites`、`match_tags` 表，迁移前备份并兼容旧数据；解析写入模式与回合原始结果；多模式采集（排位始终同步，休闲/自定义按需开启并限流）；仓储与 IPC 支持模式/收藏/标签/对手/分数范围筛选、标签统计与收藏切换；战绩页新增固定筛选栏与表头、双行对局信息、手动同步、右键菜单、收藏视图与标签筛选；详情页展示回合结果、收藏与 Top 5 复盘标签；`electron/anti-tilt.ts` 防连败检测与 `showInactive()` 提醒小窗（阈值/窗口/冷却可配置）；最近 5 个追踪目标快捷选项；设置页复盘标签管理与防连败设置；CSV 追加模式/玩家名/rank/回合/收藏/标签列，JSON 导出导入收藏与标签；新增 `spike:phase1test`、`spike:antitilt` 并扩展 UI 自测 |
+| 2027-01-02 | 阶段 2 S1 报告数据层 | 版本升至 1.9.0；新增报告类型与 `shared/report.ts` 纯函数（胜率/连胜连败、周期环比与净分、段位/分差桶、角色矩阵、K 线分桶）；Repository 新增 5 类报告查询与 IPC `reports:*`；新增 `spike:reporttest` 自测 |
 
 ---
 

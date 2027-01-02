@@ -1,26 +1,42 @@
 import type {
   BattleMode,
+  BucketDimension,
+  BucketStat,
+  CharacterMatrix,
   CharacterStat,
   CurrentRating,
   ImportSummary,
+  KlineBucket,
+  KlineSeries,
   Match,
   MatchQuery,
   MatchupStat,
   OpponentHistory,
   OpponentSeason,
   OpponentSeasonCharacter,
+  PeriodReport,
   Player,
   PlayerDashboard,
+  RatingKind,
   RatingPoint,
   RatingQuery,
   RatingSnapshot,
+  ReportFilter,
   RivalStat,
   RoundResults,
   SeasonStat,
   SessionHistoryEntry,
   SessionSummary,
-  TagStat
+  TagStat,
+  WinRateReport
 } from '../../shared/types'
+import {
+  buildBucketStats,
+  buildCharacterMatrix,
+  buildKlinePoints,
+  buildWinRateReport,
+  computePeriodMetrics
+} from '../../shared/report'
 import type { Db } from './migrate'
 
 interface PlayerRow {
@@ -1421,6 +1437,111 @@ export class Repository {
         if (b.character === null) return -1
         return a.character.localeCompare(b.character)
       })
+  }
+
+  listReportMatches(filter: ReportFilter): Match[] {
+    const clauses = ['short_id = ?', 'played_at >= ?', 'played_at < ?']
+    const params: Array<string | number> = [filter.shortId, filter.from, filter.to]
+    if (filter.mode) {
+      clauses.push('mode = ?')
+      params.push(filter.mode)
+    }
+    if (filter.character) {
+      clauses.push('my_char = ?')
+      params.push(filter.character)
+    }
+    const rows = this.db
+      .prepare(
+        `SELECT * FROM matches
+         WHERE ${clauses.join(' AND ')}
+         ORDER BY played_at ASC, replay_id ASC`
+      )
+      .all(...params) as unknown as MatchRow[]
+    return rows.map(toMatch)
+  }
+
+  getWinRateReport(filter: ReportFilter): WinRateReport {
+    const matches = this.listReportMatches(filter)
+    const character = filter.character ?? undefined
+    const toSnapshot = (point: RatingPoint | null): RatingSnapshot | null =>
+      point
+        ? {
+            kind: point.kind,
+            value: point.value,
+            character: point.character,
+            observedAt: point.observedAt
+          }
+        : null
+    const latestMr = toSnapshot(this.getLatestRating(filter.shortId, 'MR', character))
+    const latestLp = toSnapshot(this.getLatestRating(filter.shortId, 'LP', character))
+    return buildWinRateReport(filter, matches, latestMr, latestLp)
+  }
+
+  getPeriodReport(filter: ReportFilter): PeriodReport {
+    const length = filter.to - filter.from
+    const previousFrom = filter.from - length
+    const previousTo = filter.from
+    const matches = this.listReportMatches({
+      ...filter,
+      from: previousFrom,
+      to: filter.to
+    })
+    const clauses = ['short_id = ?', 'observed_at < ?']
+    const params: Array<string | number> = [filter.shortId, filter.to]
+    if (filter.character) {
+      clauses.push('character = ?')
+      params.push(filter.character)
+    }
+    const pointRows = this.db
+      .prepare(
+        `SELECT * FROM rating_points
+         WHERE ${clauses.join(' AND ')}
+         ORDER BY observed_at ASC, id ASC`
+      )
+      .all(...params) as unknown as RatingRow[]
+    const points = pointRows.map(toRating)
+
+    const current = computePeriodMetrics(filter.from, filter.to, matches, points)
+    const previous = computePeriodMetrics(previousFrom, previousTo, matches, points)
+    return {
+      filter,
+      current,
+      previous,
+      deltas: {
+        matches: current.matches - previous.matches,
+        winRate: current.winRate - previous.winRate
+      }
+    }
+  }
+
+  getBucketStats(filter: ReportFilter, dimension: BucketDimension): BucketStat[] {
+    return buildBucketStats(this.listReportMatches(filter), dimension)
+  }
+
+  getCharacterMatrix(filter: ReportFilter): CharacterMatrix {
+    return buildCharacterMatrix(this.listReportMatches(filter))
+  }
+
+  getKlineSeries(
+    filter: ReportFilter,
+    kind: RatingKind,
+    character: string,
+    bucket: KlineBucket
+  ): KlineSeries {
+    const points = this.listRatings({
+      shortId: filter.shortId,
+      kind,
+      from: filter.from,
+      to: filter.to - 1
+    }).filter((point) => point.character === character)
+    const matches = this.listReportMatches({ ...filter, character })
+    return {
+      filter,
+      kind,
+      character,
+      bucket,
+      points: buildKlinePoints(points, matches, bucket)
+    }
   }
 
   getSetting(key: string): string | null {

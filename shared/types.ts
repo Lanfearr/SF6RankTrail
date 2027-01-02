@@ -404,6 +404,110 @@ export interface SeasonStat {
   endLp: number | null
 }
 
+export interface ReportFilter {
+  shortId: string
+  from: number
+  to: number
+  mode?: BattleMode | null
+  character?: string | null
+}
+
+export interface StreakSummary {
+  kind: 'win' | 'loss' | 'none'
+  length: number
+}
+
+export interface WinRateReport {
+  filter: ReportFilter
+  matches: number
+  wins: number
+  losses: number
+  draws: number
+  winRate: number
+  currentStreak: StreakSummary
+  longestWinStreak: number
+  longestLossStreak: number
+  latestMr: RatingSnapshot | null
+  latestLp: RatingSnapshot | null
+}
+
+export interface PeriodCharacterDelta {
+  character: string | null
+  mrDelta: number | null
+  lpDelta: number | null
+  mrStart: number | null
+  mrEnd: number | null
+  lpStart: number | null
+  lpEnd: number | null
+}
+
+export interface PeriodMetrics {
+  from: number
+  to: number
+  matches: number
+  wins: number
+  losses: number
+  draws: number
+  winRate: number
+  characters: PeriodCharacterDelta[]
+}
+
+export interface PeriodReport {
+  filter: ReportFilter
+  current: PeriodMetrics
+  previous: PeriodMetrics
+  deltas: {
+    matches: number
+    winRate: number
+  }
+}
+
+export type BucketDimension = 'myRank' | 'oppRank' | 'mrDiff' | 'lpDiff'
+
+export interface BucketStat {
+  bucket: string
+  label: string
+  matches: number
+  wins: number
+  losses: number
+  draws: number
+  winRate: number
+}
+
+export interface CharacterMatrixCell {
+  myCharacter: string
+  oppCharacter: string
+  matches: number
+  wins: number
+  winRate: number
+}
+
+export interface CharacterMatrix {
+  myCharacters: string[]
+  oppCharacters: string[]
+  cells: CharacterMatrixCell[]
+}
+
+export type KlineBucket = 'match' | 'day' | 'week'
+
+export interface KlinePoint {
+  bucketStart: number
+  label: string
+  open: number
+  high: number
+  low: number
+  close: number
+  volume: number
+}
+
+export interface KlineSeries {
+  filter: ReportFilter
+  kind: RatingKind
+  character: string
+  bucket: KlineBucket
+  points: KlinePoint[]
+}
+
 export interface Diagnostics {
   shortId: string
   loggedIn: boolean
@@ -512,6 +616,16 @@ export interface IpcApi {
   dashboardList: () => Promise<PlayerDashboard[]>
   characterStats: (shortId: string) => Promise<CharacterStat[]>
   seasonReport: (shortId: string) => Promise<SeasonStat[]>
+  winRateReport: (filter: ReportFilter) => Promise<WinRateReport>
+  periodReport: (filter: ReportFilter) => Promise<PeriodReport>
+  bucketStats: (filter: ReportFilter, dimension: BucketDimension) => Promise<BucketStat[]>
+  characterMatrix: (filter: ReportFilter) => Promise<CharacterMatrix>
+  klineSeries: (
+    filter: ReportFilter,
+    kind: RatingKind,
+    character: string,
+    bucket: KlineBucket
+  ) => Promise<KlineSeries>
   sessionHistory: (
     shortId: string,
     limit?: number,

@@ -12,10 +12,12 @@ import type {
   AppSnapshot,
   AutoBackupStatus,
   BattleMode,
+  BucketDimension,
   ChartMode,
   Diagnostics,
   ExportResult,
   ImportResult,
+  KlineBucket,
   LoginResult,
   Match,
   MatchQuery,
@@ -23,12 +25,19 @@ import type {
   OpponentLeagueInfo,
   Player,
   PlayerInput,
+  RatingKind,
   RatingPoint,
   RatingQuery,
+  ReportFilter,
   SyncResult,
   SyncStartResult,
   SyncStatus
 } from '../shared/types'
+import {
+  isBucketDimension,
+  isKlineBucket,
+  validateReportFilter
+} from '../shared/report'
 import {
   parseRecentTargets,
   RECENT_TARGETS_SETTING_KEY,
@@ -897,6 +906,52 @@ function registerIpc(): void {
   )
 
   ipcMain.handle('stats:seasons', async (_event, shortId: string) => repo.getSeasonReport(shortId))
+
+  const assertReportFilter = (filter: ReportFilter): void => {
+    const error = validateReportFilter(filter)
+    if (error) throw new Error(error)
+  }
+
+  ipcMain.handle('reports:winRate', async (_event, filter: ReportFilter) => {
+    assertReportFilter(filter)
+    return repo.getWinRateReport(filter)
+  })
+
+  ipcMain.handle('reports:period', async (_event, filter: ReportFilter) => {
+    assertReportFilter(filter)
+    return repo.getPeriodReport(filter)
+  })
+
+  ipcMain.handle(
+    'reports:buckets',
+    async (_event, filter: ReportFilter, dimension: BucketDimension) => {
+      assertReportFilter(filter)
+      if (!isBucketDimension(dimension)) throw new Error('无效的统计维度')
+      return repo.getBucketStats(filter, dimension)
+    }
+  )
+
+  ipcMain.handle('reports:characterMatrix', async (_event, filter: ReportFilter) => {
+    assertReportFilter(filter)
+    return repo.getCharacterMatrix(filter)
+  })
+
+  ipcMain.handle(
+    'reports:kline',
+    async (
+      _event,
+      filter: ReportFilter,
+      kind: RatingKind,
+      character: string,
+      bucket: KlineBucket
+    ) => {
+      assertReportFilter(filter)
+      if (kind !== 'MR' && kind !== 'LP') throw new Error('无效的分数类型')
+      if (!isKlineBucket(bucket)) throw new Error('无效的 K 线分桶')
+      if (!character || !character.trim()) throw new Error('请选择角色')
+      return repo.getKlineSeries(filter, kind, character.trim(), bucket)
+    }
+  )
 
   ipcMain.handle(
     'sessions:history',
