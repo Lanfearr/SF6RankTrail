@@ -1,4 +1,14 @@
-import { app, BrowserWindow, dialog, ipcMain, screen, shell } from 'electron'
+import {
+  app,
+  BrowserWindow,
+  ClipboardItem,
+  clipboard,
+  dialog,
+  ipcMain,
+  nativeImage,
+  screen,
+  shell
+} from 'electron'
 import {
   copyFileSync,
   mkdirSync,
@@ -31,6 +41,7 @@ import type {
   RatingPoint,
   RatingQuery,
   ReportFilter,
+  ShareImageResult,
   SyncResult,
   SyncStartResult,
   SyncStatus
@@ -46,6 +57,11 @@ import {
   rememberRecentTarget
 } from '../shared/recentTargets'
 import { proWindowSizeForPreset } from '../shared/proLayout'
+import {
+  MAX_SHARE_IMAGE_BYTES,
+  isPngBytes,
+  normalizeShareFilename
+} from '../shared/shareImage'
 import {
   ANTI_TILT_SETTING_KEYS,
   AntiTiltDetector,
@@ -497,6 +513,17 @@ async function runLogin(input: PlayerInput): Promise<void> {
   } finally {
     loginInFlight = false
   }
+}
+
+function parseShareImage(data: unknown): Buffer | null {
+  let buffer: Buffer
+  if (Buffer.isBuffer(data)) buffer = data
+  else if (data instanceof Uint8Array) buffer = Buffer.from(data)
+  else if (data instanceof ArrayBuffer) buffer = Buffer.from(new Uint8Array(data))
+  else return null
+  if (buffer.length === 0 || buffer.length > MAX_SHARE_IMAGE_BYTES) return null
+  if (!isPngBytes(buffer)) return null
+  return buffer
 }
 
 async function chooseSavePath(
@@ -1251,6 +1278,37 @@ function registerIpc(): void {
     if (!size || !chartWindow || chartWindow.isDestroyed()) return
     chartWindow.setSize(size.width, size.height)
   })
+
+  ipcMain.handle('share:copyImage', async (_event, data: unknown): Promise<ShareImageResult> => {
+    const buffer = parseShareImage(data)
+    if (!buffer) return { ok: false, message: '无效的图片数据' }
+    const image = nativeImage.createFromBuffer(buffer)
+    if (image.isEmpty()) return { ok: false, message: '图片解码失败' }
+    const bytes = Uint8Array.from(buffer)
+    const item = new ClipboardItem({
+      'image/png': new Blob([bytes], { type: 'image/png' })
+    })
+    await clipboard.write([item])
+    return { ok: true }
+  })
+
+  ipcMain.handle(
+    'share:saveImage',
+    async (_event, data: unknown, defaultName?: string): Promise<ExportResult> => {
+      try {
+        const buffer = parseShareImage(data)
+        if (!buffer) return { ok: false, message: '无效的图片数据' }
+        const filePath = await chooseSavePath(normalizeShareFilename(defaultName), [
+          { name: 'PNG', extensions: ['png'] }
+        ])
+        if (!filePath) return { ok: false, message: '已取消' }
+        writeFileSync(filePath, buffer)
+        return { ok: true, path: filePath }
+      } catch (error) {
+        return { ok: false, message: error instanceof Error ? error.message : String(error) }
+      }
+    }
+  )
 }
 
 app.whenReady().then(async () => {

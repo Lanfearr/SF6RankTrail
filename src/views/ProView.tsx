@@ -20,7 +20,9 @@ import { resolveRankName } from '../../shared/rank'
 import { CharacterIcon } from '../components/CharacterIcon'
 import { ProStreakView } from '../components/ProStreakView'
 import { ProWinRateView } from '../components/ProWinRateView'
+import { ShareCardModal } from '../components/ShareCardModal'
 import { TrendChart } from '../components/TrendChart'
+import { buildSessionShareCard, type ShareCardModel } from '../lib/shareCard'
 import {
   DEFAULT_PRO_THEME,
   DEFAULT_PRO_VIEW_MODE,
@@ -59,6 +61,7 @@ export function ProView() {
   const [theme, setTheme] = useState<ProTheme>(DEFAULT_PRO_THEME)
   const [layout, setLayout] = useState<ProLayoutConfig>(() => defaultProLayout())
   const [layoutOpen, setLayoutOpen] = useState(false)
+  const [shareModel, setShareModel] = useState<ShareCardModel | null>(null)
 
   const dashboard = useMemo(
     () =>
@@ -228,6 +231,32 @@ export function ProView() {
     if (!shortId) return
     setBusy(true)
     void refreshSession(shortId).finally(() => setBusy(false))
+  }
+
+  const openShare = (): void => {
+    if (!dashboard) return
+    setShareModel(
+      buildSessionShareCard({
+        accountName:
+          dashboard.player.displayName ??
+          dashboard.player.cfn ??
+          dashboard.player.shortId ??
+          '未选择账号',
+        kind,
+        rating: rankSnapshot?.value ?? stats.current ?? null,
+        character: rankSnapshot?.character ?? recentCharacter,
+        session,
+        rankName,
+        recent: {
+          matches: recentSummary.matches,
+          wins: recentSummary.wins,
+          losses: recentSummary.losses,
+          winRate: recentSummary.winRate,
+          longestWinStreak: recentSummary.longestWinStreak,
+          longestLossStreak: recentSummary.longestLossStreak
+        }
+      })
+    )
   }
 
   const visibleModules = useMemo(() => visibleProLayoutModules(layout), [layout])
@@ -470,6 +499,14 @@ export function ProView() {
               刷新
             </button>
             <button
+              className="chip pro-share-session"
+              type="button"
+              disabled={!dashboard}
+              onClick={openShare}
+            >
+              分享
+            </button>
+            <button
               className={layoutOpen ? 'chip pro-layout-toggle active' : 'chip pro-layout-toggle'}
               type="button"
               aria-expanded={layoutOpen}
@@ -578,6 +615,10 @@ export function ProView() {
             重置默认布局
           </button>
         </div>
+      )}
+
+      {shareModel && (
+        <ShareCardModal model={shareModel} theme={theme} onClose={() => setShareModel(null)} />
       )}
     </div>
   )

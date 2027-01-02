@@ -8,6 +8,7 @@ interface Props {
   y: number
   onClose: () => void
   onToggleFavorite: (match: Match, favorite: boolean) => void
+  onShare?: (match: Match) => void
   onOpenOpponent?: (opponentId: string, opponentName: string | null) => void
   onTagChanged?: () => void
 }
@@ -19,6 +20,7 @@ export function MatchContextMenu({
   y,
   onClose,
   onToggleFavorite,
+  onShare,
   onOpenOpponent,
   onTagChanged
 }: Props) {
@@ -44,6 +46,18 @@ export function MatchContextMenu({
           <span className="context-menu-label">复盘标签</span>
           <ReviewTagMenu shortId={shortId} replayId={match.replayId} onChanged={onTagChanged} />
         </div>
+        <button
+          type="button"
+          className="context-menu-item"
+          disabled={!onShare}
+          onClick={() => {
+            if (!onShare) return
+            onShare(match)
+            onClose()
+          }}
+        >
+          分享战绩图片
+        </button>
         <button
           type="button"
           className="context-menu-item"

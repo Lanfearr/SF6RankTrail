@@ -1,4 +1,5 @@
 import assert from 'node:assert'
+import type { Match, SessionSummary } from '../shared/types'
 import {
   PRO_LAYOUT_SETTING_KEY,
   defaultProLayout,
@@ -12,6 +13,17 @@ import {
   setProLayoutSize,
   visibleProLayoutModules
 } from '../shared/proLayout'
+import {
+  MAX_SHARE_IMAGE_BYTES,
+  isPngBytes,
+  normalizeShareFilename
+} from '../shared/shareImage'
+import {
+  buildMatchShareCard,
+  buildSessionShareCard,
+  formatShareDate,
+  shareResultLabel
+} from '../src/lib/shareCard'
 
 const testProLayout = (): void => {
   const defaults = defaultProLayout()
@@ -75,5 +87,141 @@ const testProLayout = (): void => {
   assert.deepEqual(normalizeProLayout(undefined), defaults)
 }
 
+const testShareCard = (): void => {
+  const match: Match = {
+    replayId: 'REPLAY-1',
+    shortId: 'SELF',
+    opponentId: 'OPP',
+    opponentName: '对手甲',
+    myChar: 'Ryu',
+    oppChar: 'Ken',
+    result: 'win',
+    myMr: 2000,
+    oppMr: 1950,
+    myLp: null,
+    oppLp: null,
+    playedAt: Date.UTC(2027, 0, 2, 12, 30),
+    season: '1',
+    createdAt: Date.UTC(2027, 0, 2, 12, 31),
+    mode: 'rank',
+    roundResults: { my: [1, 0, 1], opp: [0, 6, 0] }
+  }
+  assert.equal(shareResultLabel('loss'), '失败')
+  assert.ok(formatShareDate(match.playedAt).includes('2027-01-02'))
+
+  const card = buildMatchShareCard(match, {
+    myPlayer: '自己',
+    delta: 50,
+    tags: ['乱按', '  ', '被投', 'a', 'b', 'c', '超出截断']
+  })
+  assert.equal(card.badge, '胜利')
+  assert.equal(card.badgeTone, 'win')
+  assert.equal(card.mode, '排位')
+  assert.equal(card.left.name, '自己')
+  assert.equal(card.left.character, 'Ryu')
+  assert.equal(card.right.name, '对手甲')
+  assert.equal(card.stats[0]?.value, '2,000')
+  assert.equal(card.stats[1]?.value, '+50')
+  assert.equal(card.stats[1]?.tone, 'up')
+  assert.equal(card.stats[2]?.value, '1,950')
+  assert.equal(card.tags.length, 5)
+  assert.equal(card.replayId, 'REPLAY-1')
+  assert.equal(card.roundText, '胜 · 负（对手 Super Art） · 胜')
+
+  const fallback = buildMatchShareCard(
+    {
+      ...match,
+      result: 'loss',
+      myMr: 0,
+      oppMr: 0,
+      myLp: 12000,
+      oppLp: 12100,
+      myChar: null,
+      oppChar: null,
+      opponentName: null,
+      opponentId: null,
+      mode: null,
+      roundResults: null
+    },
+    { delta: -20 }
+  )
+  assert.equal(fallback.badgeTone, 'loss')
+  assert.equal(fallback.left.character, '未知角色')
+  assert.equal(fallback.right.name, '未知对手')
+  assert.equal(fallback.stats[0]?.label, '赛前 LP')
+  assert.equal(fallback.stats[1]?.tone, 'down')
+  assert.equal(fallback.roundText, null)
+  assert.equal(fallback.mode, '排位')
+
+  const session: SessionSummary = {
+    shortId: 'SELF',
+    startedAt: match.playedAt,
+    endedAt: null,
+    character: 'Cammy',
+    matches: 5,
+    wins: 3,
+    losses: 2,
+    ratingDelta: 30,
+    lpDelta: 100,
+    startRating: 1800,
+    endRating: 1830,
+    startLp: 12000,
+    endLp: 12100
+  }
+  const sessionCard = buildSessionShareCard({
+    accountName: '测试账号',
+    kind: 'MR',
+    rating: 1830,
+    character: 'Cammy',
+    session,
+    rankName: 'High Master'
+  })
+  assert.equal(sessionCard.subtitle, '会话战绩')
+  assert.equal(sessionCard.badge, 'MR +30')
+  assert.equal(sessionCard.badgeTone, 'win')
+  assert.equal(sessionCard.left.name, '测试账号')
+  assert.equal(sessionCard.right.name, 'High Master')
+  assert.deepEqual(
+    sessionCard.stats.map((stat) => stat.value),
+    ['5', '3W 2L', '60%', '+30']
+  )
+  assert.equal(sessionCard.replayId, null)
+
+  const emptySessionCard = buildSessionShareCard({
+    accountName: '',
+    kind: 'LP',
+    rating: null,
+    session: null,
+    recent: {
+      matches: 4,
+      wins: 2,
+      losses: 2,
+      winRate: 0.5,
+      longestWinStreak: 2,
+      longestLossStreak: 2
+    }
+  })
+  assert.equal(emptySessionCard.badge, '本会话')
+  assert.equal(emptySessionCard.left.name, '未选择账号')
+  assert.equal(emptySessionCard.stats[2]?.value, '50%')
+}
+
+const testShareImage = (): void => {
+  const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3])
+  assert.equal(isPngBytes(png), true)
+  assert.equal(isPngBytes(new Uint8Array([1, 2, 3])), false)
+  assert.equal(isPngBytes(new Uint8Array([0x89, 0x50, 0x4e])), false)
+  assert.equal(MAX_SHARE_IMAGE_BYTES, 15 * 1024 * 1024)
+
+  assert.equal(normalizeShareFilename(undefined), 'sf6-share.png')
+  assert.equal(normalizeShareFilename('sf6-match-123.png'), 'sf6-match-123.png')
+  assert.equal(normalizeShareFilename('a/b\\c:d*.png'), 'a-b-c-d-.png')
+  assert.equal(normalizeShareFilename('report.PNG'), 'report.png')
+  assert.equal(normalizeShareFilename('   '), 'sf6-share.png')
+  assert.ok(normalizeShareFilename('a'.repeat(200)).length <= 84)
+}
+
 testProLayout()
+testShareCard()
+testShareImage()
 console.log('[phase3-selftest] OK')

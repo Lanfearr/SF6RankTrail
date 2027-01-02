@@ -4,10 +4,13 @@ import { CharacterIcon } from '../components/CharacterIcon'
 import { OpponentInfoCard } from '../components/OpponentInfoCard'
 import { EmptyState, LoadingBlock, PageHeader } from '../components/Page'
 import { ReviewTagMenu } from '../components/ReviewTagMenu'
+import { ShareCardModal } from '../components/ShareCardModal'
 import { formatDelta } from '../lib/format'
 import { modeLabel } from '../lib/modes'
 import { buildRatingDeltas, ratingKindForMatch } from '../lib/ratings'
 import { formatRawRoundResults, formatRoundResults } from '../lib/roundResults'
+import { buildMatchShareCard, type ShareCardModel } from '../lib/shareCard'
+import { useAppStore } from '../store/useAppStore'
 
 interface Props {
   shortId: string | null
@@ -24,6 +27,8 @@ export function MatchDetailPage({ shortId, selectedMatch, onOpenTag, onOpenOppon
   const [favorite, setFavorite] = useState(false)
   const [tagStats, setTagStats] = useState<TagStat[]>([])
   const [annotationTick, setAnnotationTick] = useState(0)
+  const [shareModel, setShareModel] = useState<ShareCardModel | null>(null)
+  const players = useAppStore((state) => state.players)
 
   useEffect(() => {
     if (selectedMatch) setReplayId(selectedMatch.replayId)
@@ -97,6 +102,10 @@ export function MatchDetailPage({ shortId, selectedMatch, onOpenTag, onOpenOppon
     : null
   const rawRounds = current ? formatRawRoundResults(current.roundResults) : ''
   const topTags = tagStats.slice(0, 5)
+  const myPlayerName = useMemo(() => {
+    const player = players.find((entry) => entry.shortId === (current?.shortId ?? shortId))
+    return player?.displayName ?? player?.cfn ?? current?.shortId ?? shortId ?? ''
+  }, [current?.shortId, players, shortId])
 
   const toggleFavorite = async (): Promise<void> => {
     if (!current) return
@@ -115,6 +124,23 @@ export function MatchDetailPage({ shortId, selectedMatch, onOpenTag, onOpenOppon
             {current && (
               <button className={favorite ? 'btn primary' : 'btn'} onClick={() => void toggleFavorite()}>
                 {favorite ? '★ 已收藏' : '☆ 收藏'}
+              </button>
+            )}
+            {current && (
+              <button
+                className="btn"
+                type="button"
+                onClick={() =>
+                  setShareModel(
+                    buildMatchShareCard(current, {
+                      myPlayer: myPlayerName,
+                      kind,
+                      delta
+                    })
+                  )
+                }
+              >
+                分享图片
               </button>
             )}
             <select
@@ -261,6 +287,8 @@ export function MatchDetailPage({ shortId, selectedMatch, onOpenTag, onOpenOppon
           />
         </div>
       )}
+
+      {shareModel && <ShareCardModal model={shareModel} onClose={() => setShareModel(null)} />}
     </div>
   )
 }

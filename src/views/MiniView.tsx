@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { RatingKind } from '@shared/types'
+import { resolveRankName } from '../../shared/rank'
 import { AnimatedNumber } from '../components/AnimatedNumber'
+import { ShareCardModal } from '../components/ShareCardModal'
+import { buildSessionShareCard, type ShareCardModel } from '../lib/shareCard'
 import { useAppStore } from '../store/useAppStore'
 
 export function MiniView() {
@@ -12,6 +15,7 @@ export function MiniView() {
 
   const [busy, setBusy] = useState(false)
   const [kind, setKind] = useState<RatingKind | null>(null)
+  const [shareModel, setShareModel] = useState<ShareCardModel | null>(null)
 
   const dashboard = useMemo(
     () =>
@@ -25,6 +29,30 @@ export function MiniView() {
   const delta = session ? (activeKind === 'LP' ? session.lpDelta : session.ratingDelta) : null
   const winRate =
     session && session.matches > 0 ? Math.round((session.wins / session.matches) * 100) : null
+  const accountName =
+    dashboard?.player.displayName ?? dashboard?.player.cfn ?? dashboard?.player.shortId ?? '未选择账号'
+  const rankName = useMemo(() => {
+    if (!latest || latest.value <= 0) return null
+    if (activeKind === 'MR') return resolveRankName({ mr: latest.value })
+    return resolveRankName({
+      lp: latest.value,
+      mr: dashboard?.latestMr?.value ?? null
+    })
+  }, [activeKind, dashboard?.latestMr?.value, latest])
+
+  const openShare = (): void => {
+    if (!dashboard) return
+    setShareModel(
+      buildSessionShareCard({
+        accountName,
+        kind: activeKind,
+        rating: latest?.value ?? null,
+        character: latest?.character ?? null,
+        session,
+        rankName
+      })
+    )
+  }
 
   useEffect(() => {
     void window.api.getSetting('miniKind').then((value) => {
@@ -95,6 +123,9 @@ export function MiniView() {
           {sync.message ? ` · ${sync.message}` : ''}
         </span>
         <div className="actions">
+          <button className="chip mini-share-session" disabled={!dashboard} onClick={openShare}>
+            分享
+          </button>
           <button
             className="chip"
             disabled={busy || !dashboard}
@@ -110,6 +141,8 @@ export function MiniView() {
       </div>
 
       <div className="last-event">{lastEvent}</div>
+
+      {shareModel && <ShareCardModal model={shareModel} onClose={() => setShareModel(null)} />}
     </div>
   )
 }

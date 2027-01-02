@@ -11,9 +11,11 @@ import type {
 import { CharacterIcon } from '../components/CharacterIcon'
 import { MatchContextMenu } from '../components/MatchContextMenu'
 import { EmptyState, LoadingBlock, PageHeader } from '../components/Page'
+import { ShareCardModal } from '../components/ShareCardModal'
 import { formatDelta } from '../lib/format'
 import { MODE_OPTIONS, modeShortLabel } from '../lib/modes'
 import { buildRatingDeltas } from '../lib/ratings'
+import { buildMatchShareCard, type ShareCardModel } from '../lib/shareCard'
 import { useAppStore } from '../store/useAppStore'
 
 const PAGE_SIZE = 20
@@ -53,6 +55,7 @@ export function MatchesPage({ shortId, onSelectMatch, onOpenOpponent, initialTag
   const [contextMenu, setContextMenu] = useState<{ match: Match; x: number; y: number } | null>(
     null
   )
+  const [shareModel, setShareModel] = useState<ShareCardModel | null>(null)
 
   useEffect(() => {
     if (initialTag) {
@@ -443,10 +446,21 @@ export function MatchesPage({ shortId, onSelectMatch, onOpenOpponent, initialTag
               .setFavorite(match.shortId, match.replayId, favorite)
               .then(() => setRefreshTick((value) => value + 1))
           }}
+          onShare={(match) =>
+            setShareModel(
+              buildMatchShareCard(match, {
+                myPlayer: selfName,
+                kind,
+                delta: deltas.get(match.playedAt) ?? null
+              })
+            )
+          }
           onOpenOpponent={onOpenOpponent}
           onTagChanged={() => setRefreshTick((value) => value + 1)}
         />
       )}
+
+      {shareModel && <ShareCardModal model={shareModel} onClose={() => setShareModel(null)} />}
     </div>
   )
 }

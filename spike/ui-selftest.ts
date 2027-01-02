@@ -588,6 +588,37 @@ const main = async (): Promise<void> => {
     )
     assert.ok((await window.textContent('.detail-kpis'))?.includes('赛前 MR'))
 
+    // Phase 3 S2: Share match image
+    await window.click('.page-header button:has-text("分享图片")')
+    await window.waitForSelector('.share-modal .share-card-preview', { timeout: 8_000 })
+    await window.click('.share-modal button:has-text("复制到剪贴板")')
+    await window.waitForFunction(
+      () => document.querySelector('.share-modal-status')?.textContent === '已复制到剪贴板',
+      undefined,
+      { timeout: 5_000 }
+    )
+    const copiedShare = await app.evaluate(async ({ clipboard }) => {
+      const items = await clipboard.read()
+      if (items.length === 0) return null
+      const blob = await items[0]?.getType('image/png')
+      if (!blob) return null
+      const bytes = new Uint8Array(await blob.arrayBuffer())
+      const view = new DataView(bytes.buffer)
+      return {
+        png: bytes[0] === 0x89 && bytes[1] === 0x50,
+        byteLength: bytes.length,
+        width: view.getUint32(16),
+        height: view.getUint32(20)
+      }
+    })
+    assert.ok(copiedShare, 'clipboard should contain PNG image')
+    assert.equal(copiedShare.png, true)
+    assert.ok(copiedShare.byteLength > 1000)
+    assert.equal(copiedShare.width, 1200)
+    assert.equal(copiedShare.height, 675)
+    await window.click('.share-modal-header button:has-text("关闭")')
+    await window.waitForSelector('.share-modal', { state: 'detached', timeout: 5_000 })
+
     await window.click('.nav-item:has-text("角色统计")')
     await window.waitForSelector('.stats-table-row', { timeout: 5_000 })
     assert.equal(await window.locator('.stats-table-row').count(), 3)

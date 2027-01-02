@@ -530,6 +530,11 @@ export interface Diagnostics {
   recentStatuses: SyncStatus[]
 }
 
+export interface ShareImageResult {
+  ok: boolean
+  message?: string
+}
+
 export interface ExportResult {
   ok: boolean
   path?: string
@@ -682,6 +687,8 @@ export interface IpcApi {
   chartSetAlwaysOnTop: (value: boolean) => void
   chartSetOpacity: (value: number) => void
   chartApplySizePreset: (preset: string) => void
+  copyImageToClipboard: (png: Uint8Array) => Promise<ShareImageResult>
+  saveShareImage: (png: Uint8Array, defaultName?: string) => Promise<ExportResult>
   getActivePlayer: () => Promise<string | null>
   setActivePlayer: (shortId: string) => Promise<void>
   onActivePlayerChanged: (listener: (shortId: string | null) => void) => () => void
