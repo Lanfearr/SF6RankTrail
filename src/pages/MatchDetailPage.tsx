@@ -6,7 +6,8 @@ import { EmptyState, LoadingBlock, PageHeader } from '../components/Page'
 import { ReviewTagMenu } from '../components/ReviewTagMenu'
 import { formatDelta } from '../lib/format'
 import { modeLabel } from '../lib/modes'
-import { buildRatingDeltas } from '../lib/ratings'
+import { buildRatingDeltas, ratingKindForMatch } from '../lib/ratings'
+import { formatRawRoundResults, formatRoundResults } from '../lib/roundResults'
 
 interface Props {
   shortId: string | null
@@ -14,9 +15,6 @@ interface Props {
   onOpenTag?: (tag: string) => void
   onOpenOpponent?: (opponentId: string, opponentName: string | null) => void
 }
-
-const formatRounds = (values: number[]): string =>
-  values.length > 0 ? values.join(', ') : '—'
 
 export function MatchDetailPage({ shortId, selectedMatch, onOpenTag, onOpenOpponent }: Props) {
   const [matches, setMatches] = useState<Match[]>([])
@@ -88,7 +86,7 @@ export function MatchDetailPage({ shortId, selectedMatch, onOpenTag, onOpenOppon
     setFavorite(current?.favorite === true)
   }, [current?.replayId, current?.favorite])
 
-  const kind: RatingKind = current?.myMr !== null ? 'MR' : 'LP'
+  const kind: RatingKind = ratingKindForMatch(current)
   const deltas = useMemo(() => buildRatingDeltas(series[kind]), [series, kind])
   const delta = current ? (deltas.get(current.playedAt) ?? null) : null
   const rating = current ? (kind === 'MR' ? current.myMr : current.myLp) : null
@@ -97,6 +95,7 @@ export function MatchDetailPage({ shortId, selectedMatch, onOpenTag, onOpenOppon
       ? current.oppMr
       : current.oppLp
     : null
+  const rawRounds = current ? formatRawRoundResults(current.roundResults) : ''
   const topTags = tagStats.slice(0, 5)
 
   const toggleFavorite = async (): Promise<void> => {
@@ -195,10 +194,12 @@ export function MatchDetailPage({ shortId, selectedMatch, onOpenTag, onOpenOppon
                 <strong>{modeLabel(current.mode)}</strong>
               </div>
               <div>
-                <span>回合结果（原始代码）</span>
-                <strong>
-                  我方 [{formatRounds(current.roundResults?.my ?? [])}] / 对手 [
-                  {formatRounds(current.roundResults?.opp ?? [])}]
+                <span>回合结果</span>
+                <strong
+                  data-round-results
+                  title={rawRounds ? `原始代码：${rawRounds}` : undefined}
+                >
+                  {formatRoundResults(current.roundResults)}
                 </strong>
               </div>
               <div>

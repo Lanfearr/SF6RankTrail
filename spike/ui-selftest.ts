@@ -135,7 +135,9 @@ const main = async (): Promise<void> => {
       oppLp: 11950,
       playedAt: at,
       season: null,
-      createdAt: at
+      createdAt: at,
+      roundResults:
+        index === seedMatches.length - 1 ? { my: [1, 0, 1], opp: [0, 6, 0] } : null
     })
     seedRepo.insertRating({
       shortId,
@@ -576,6 +578,15 @@ const main = async (): Promise<void> => {
     await window.waitForSelector('.detail-grid', { timeout: 5_000 })
     assert.equal(await window.textContent('.result-large'), '胜利')
     assert.equal(await window.textContent('.page-title'), '对战详情')
+    assert.equal(
+      await window.textContent('[data-round-results]'),
+      '胜 · 负（对手 Super Art） · 胜'
+    )
+    assert.equal(
+      await window.locator('[data-round-results]').getAttribute('title'),
+      '原始代码：我方 [1, 0, 1] / 对手 [0, 6, 0]'
+    )
+    assert.ok((await window.textContent('.detail-kpis'))?.includes('赛前 MR'))
 
     await window.click('.nav-item:has-text("角色统计")')
     await window.waitForSelector('.stats-table-row', { timeout: 5_000 })

@@ -8,7 +8,49 @@ import {
   PRESET_REVIEW_TAGS,
   serializeReviewTagOptions
 } from '../src/lib/reviewTags'
+import { ratingKindForMatch } from '../src/lib/ratings'
+import {
+  formatRawRoundResults,
+  formatRoundResults,
+  roundResultLabel
+} from '../src/lib/roundResults'
 import type { Match } from '../shared/types'
+
+assert.equal(ratingKindForMatch({ myMr: 1200 }), 'MR')
+assert.equal(ratingKindForMatch({ myMr: 0 }), 'LP')
+assert.equal(ratingKindForMatch({ myMr: null }), 'LP')
+assert.equal(ratingKindForMatch(null), 'LP')
+
+assert.equal(roundResultLabel(1, 0), '胜')
+assert.equal(roundResultLabel(2, 0), '胜（削血）')
+assert.equal(roundResultLabel(3, 0), '胜（时间到）')
+assert.equal(roundResultLabel(4, 4), '平')
+assert.equal(roundResultLabel(5, 0), '胜（Overdrive）')
+assert.equal(roundResultLabel(6, 0), '胜（Super Art）')
+assert.equal(roundResultLabel(7, 0), '胜（Critical Art）')
+assert.equal(roundResultLabel(8, 0), '胜（Perfect）')
+assert.equal(roundResultLabel(0, 1), '负')
+assert.equal(roundResultLabel(0, 7), '负（对手 Critical Art）')
+assert.equal(roundResultLabel(9, 0), '未知（代码 9）')
+assert.equal(formatRoundResults(null), '—')
+assert.equal(formatRoundResults({ my: [], opp: [] }), '—')
+assert.equal(
+  formatRoundResults({ my: [0, 1, 0], opp: [1, 0, 7] }),
+  '负 · 胜 · 负（对手 Critical Art）'
+)
+assert.equal(
+  formatRoundResults({ my: [1, 0, 1], opp: [0, 6, 0] }),
+  '胜 · 负（对手 Super Art） · 胜'
+)
+assert.equal(
+  formatRoundResults({ my: [2, 3, 4, 5, 6], opp: [0, 0, 4, 0, 0] }),
+  '胜（削血） · 胜（时间到） · 平 · 胜（Overdrive） · 胜（Super Art）'
+)
+assert.equal(
+  formatRawRoundResults({ my: [0, 1, 0], opp: [1, 0, 7] }),
+  '我方 [0, 1, 0] / 对手 [1, 0, 7]'
+)
+assert.equal(formatRawRoundResults(null), '')
 
 const db = new DatabaseSync(':memory:')
 db.exec(readFileSync('electron/db/schema.sql', 'utf8'))

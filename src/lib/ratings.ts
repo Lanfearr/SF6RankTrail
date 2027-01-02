@@ -1,7 +1,10 @@
-import type { Match, RatingPoint } from '@shared/types'
+import type { Match, RatingKind, RatingPoint } from '@shared/types'
 
 export const seriesKey = (character: string | null, observedAt: number): string =>
   `${character ?? ''}\u0000${observedAt}`
+
+export const ratingKindForMatch = (match: Pick<Match, 'myMr'> | null | undefined): RatingKind =>
+  (match?.myMr ?? 0) > 0 ? 'MR' : 'LP'
 
 export function buildChartPoints(points: RatingPoint[], matches: Match[]): RatingPoint[] {
   const matchesBySeries = new Map<string, Match>()
