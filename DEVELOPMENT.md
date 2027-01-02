@@ -1,7 +1,7 @@
 # SF6RankTrail 开发文档
 
 > 实时显示《街头霸王6》LP/MR 分数变化趋势的桌面应用
-> 版本：v1.9.7（技术栈已锁定）
+> 版本：v1.9.8（技术栈已锁定）
 > 状态：开发文档
 
 ---
@@ -582,6 +582,7 @@ npm run spike:m0 -- --short-id <Buckler_ID> --channel chrome --dump
 | 2027-01-02 | 阶段 2 S6 Play Data 全链路 | 版本升至 1.9.5；新增 `electron/ttl-cache.ts`（10 分钟 TTL 缓存）与 `spike:playdatatest`；`ElectronBucklerSource.fetchPlayData` 抓取 `profile/{sid}/play` 并复用 `parsePlayData`；新增 `playdata:get(shortId, force?)` IPC 与 `PlayerPlayDataResult`；新增 `PlayDataContent`/`PlayDataPanel` 与 `PlayDataPage`（手动按需查询、刷新、缓存提示、随机角色推荐等概率）并在对手详情页嵌入；补充 UI 自测 |
 | 2027-01-02 | 阶段 2 S7 文档与全量验证 | 版本升至 1.9.6；README 与 DEVELOPMENT 更新报告中心、Pro 视图/配色、Play Data、IPC 与自测脚本说明；更新阶段 2 进度表；执行 typecheck、lint、全部本地 spike 自测、build 与 UI 自测通过 |
 | 2027-01-02 | 段位名称规范化 | 版本升至 1.9.7；新增 `shared/rank.ts` 将 Buckler 数字 `league_rank` 映射为官方英文段位名（Rookie 1–Diamond 5、Master，Master 以上按 MR 区分 High Master / Grand Master / Ultimate Master）；报告页段位分布与 Play Data 角色段位改用官方名称，修复未游玩角色占位值 39 被显示为“段位 #39”的问题；更新 report/UI 自测 |
+| 2027-01-02 | 历史段位推断修复 | 版本升至 1.9.8；`shared/rank.ts` 新增 `leagueRankFromLp`、`rankBucket`，历史对局缺少 `league_rank` 时按当时 LP 映射段位、`MR > 0` 判定 Master 子段位、占位 39 与 `LP = -1` 归为未定级，只有完全无 LP/MR 的记录保留未知段位；报告页我方/对手段位分布合并新旧桶并按官方名称排列，不修改数据库原始字段；更新 report/UI 自测与文档 |
 
 ---
 

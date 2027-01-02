@@ -11,7 +11,13 @@ import {
   rankBucketLabel,
   validateReportFilter
 } from '../shared/report'
-import { rankNameFromLeagueRank, rankNameFromLp, resolveRankName } from '../shared/rank'
+import {
+  leagueRankFromLp,
+  rankBucket,
+  rankNameFromLeagueRank,
+  rankNameFromLp,
+  resolveRankName
+} from '../shared/rank'
 import { buildReportSummary } from '../src/lib/report'
 import type { BattleMode, Match, RatingPoint, ReportFilter } from '../shared/types'
 
@@ -50,10 +56,34 @@ assert.equal(rankNameFromLp(-1), null)
 assert.equal(resolveRankName({ leagueRank: 33, lp: 43870 }), 'Diamond 3')
 assert.equal(resolveRankName({ leagueRank: 39, lp: 19000 }), 'Diamond 1')
 assert.equal(resolveRankName({ leagueRank: 39, mr: null, lp: null }), null)
+assert.equal(leagueRankFromLp(0), 1)
+assert.equal(leagueRankFromLp(999), 5)
+assert.equal(leagueRankFromLp(1000), 6)
+assert.equal(leagueRankFromLp(19000), 31)
+assert.equal(leagueRankFromLp(22353), 33)
+assert.equal(leagueRankFromLp(24999), 35)
+assert.equal(leagueRankFromLp(25000), 36)
+assert.equal(leagueRankFromLp(-1), null)
 assert.equal(rankBucketLabel(33), 'Diamond 3')
 assert.equal(rankBucketLabel(36, 1600), 'High Master')
 assert.equal(rankBucketLabel(39), '未定级')
 assert.equal(rankBucketLabel(null), '未知段位')
+assert.equal(rankBucketLabel(null, 0, 22353), 'Diamond 3')
+assert.equal(rankBucketLabel(null, 0, 0), 'Rookie 1')
+assert.equal(rankBucketLabel(null, 0, 24999), 'Diamond 5')
+assert.equal(rankBucketLabel(null, 0, 25000), 'Master')
+assert.equal(rankBucketLabel(null, 1600, null), 'High Master')
+assert.equal(rankBucketLabel(null, 1800, 43870), 'Ultimate Master')
+assert.equal(rankBucketLabel(null, 0, -1), '未定级')
+assert.equal(rankBucketLabel(39, 0, 19000), 'Diamond 1')
+assert.equal(rankBucket({ leagueRank: null, mr: 0, lp: 22353 }).key, 'rank:33')
+assert.equal(rankBucket({ leagueRank: null, mr: 0, lp: 22353 }).label, 'Diamond 3')
+assert.equal(rankBucket({ leagueRank: null, mr: 0, lp: -1 }).key, 'unranked')
+assert.equal(rankBucket({ leagueRank: null, mr: 0, lp: null }).key, 'unknown')
+assert.equal(rankBucket({ leagueRank: 39, mr: 0, lp: null }).key, 'unranked')
+assert.equal(rankBucket({ leagueRank: 39, mr: 0, lp: 19000 }).key, 'rank:31')
+assert.equal(rankBucket({ leagueRank: null, mr: 1600, lp: 43870 }).key, 'rank:36:high-master')
+assert.equal(rankBucket({ leagueRank: null, mr: 1600, lp: 43870 }).label, 'High Master')
 
 // ---------- streaks ----------
 assert.deepEqual(computeStreaks(['win', 'win', 'loss', 'draw', 'loss', 'loss', 'loss', 'win']), {
@@ -323,11 +353,11 @@ assert.equal(mid?.winRate, 0.25)
 const myRankBuckets = repo.getBucketStats(allFilter, 'myRank')
 assert.deepEqual(
   myRankBuckets.map((bucket) => bucket.bucket),
-  ['rank:10', 'rank:11', 'rank:12', 'unknown']
+  ['rank:10', 'rank:11', 'rank:12', 'rank:36:master']
 )
 assert.deepEqual(
   myRankBuckets.map((bucket) => bucket.label),
-  ['Iron 5', 'Bronze 1', 'Bronze 2', '未知段位']
+  ['Iron 5', 'Bronze 1', 'Bronze 2', 'Master']
 )
 assert.equal(myRankBuckets[3]?.matches, 1)
 
@@ -387,6 +417,48 @@ assert.deepEqual(
     'rank:36:high-master:High Master:1',
     'rank:36:grand-master:Grand Master:1',
     'rank:36:ultimate-master:Ultimate Master:1'
+  ]
+)
+
+const inferredBuckets = buildBucketStats(
+  [
+    {
+      ...fakeMatch(0, 0),
+      replayId: 'legacy-diamond',
+      myRank: null,
+      myLp: 22353
+    },
+    {
+      ...fakeMatch(0, 0),
+      replayId: 'new-diamond',
+      myRank: 33,
+      myLp: 22353
+    },
+    {
+      ...fakeMatch(1650, 0),
+      replayId: 'legacy-high-master',
+      myRank: null,
+      myLp: 43870
+    },
+    {
+      ...fakeMatch(1650, 0),
+      replayId: 'new-high-master',
+      myRank: 36,
+      myLp: 43870
+    },
+    { ...fakeMatch(0, 0), replayId: 'unranked-sentinel', myRank: 39, myLp: -1 },
+    { ...fakeMatch(0, 0), replayId: 'unranked-lp', myRank: null, myLp: -1 },
+    { ...fakeMatch(0, 0), replayId: 'unknown', myRank: null, myLp: null }
+  ],
+  'myRank'
+)
+assert.deepEqual(
+  inferredBuckets.map((bucket) => `${bucket.bucket}:${bucket.label}:${bucket.matches}`),
+  [
+    'rank:33:Diamond 3:2',
+    'rank:36:high-master:High Master:2',
+    'unranked:未定级:2',
+    'unknown:未知段位:1'
   ]
 )
 

@@ -15,12 +15,7 @@ import type {
   StreakSummary,
   WinRateReport
 } from './types'
-import {
-  UNRANKED_LEAGUE_RANK,
-  rankBucketKey,
-  rankNameFromLeagueRank,
-  rankSortOrder
-} from './rank'
+import { rankBucket } from './rank'
 
 export const MAX_REPORT_RANGE_DAYS = 366
 export const MAX_REPORT_RANGE_MS = MAX_REPORT_RANGE_DAYS * 24 * 60 * 60 * 1000
@@ -254,10 +249,12 @@ function makeBucketStat(
   return { bucket, label, ...summary }
 }
 
-export function rankBucketLabel(rank: number | null, mr?: number | null): string {
-  const name = rankNameFromLeagueRank(rank, mr)
-  if (name) return name
-  return rank === UNRANKED_LEAGUE_RANK ? '未定级' : '未知段位'
+export function rankBucketLabel(
+  rank: number | null,
+  mr?: number | null,
+  lp?: number | null
+): string {
+  return rankBucket({ leagueRank: rank, mr: mr ?? null, lp: lp ?? null }).label
 }
 
 export function buildBucketStats(
@@ -267,25 +264,27 @@ export function buildBucketStats(
   if (dimension === 'myRank' || dimension === 'oppRank') {
     const groups = new Map<
       string,
-      { rank: number | null; mr: number | null; matches: Match[] }
+      { bucket: ReturnType<typeof rankBucket>; matches: Match[] }
     >()
     for (const match of matches) {
-      const rank = dimension === 'myRank' ? match.myRank ?? null : match.oppRank ?? null
-      const mr = dimension === 'myRank' ? match.myMr ?? null : match.oppMr ?? null
-      const key = rankBucketKey(rank, mr)
-      const group = groups.get(key)
+      const bucket = rankBucket(
+        dimension === 'myRank'
+          ? { leagueRank: match.myRank ?? null, mr: match.myMr ?? null, lp: match.myLp ?? null }
+          : { leagueRank: match.oppRank ?? null, mr: match.oppMr ?? null, lp: match.oppLp ?? null }
+      )
+      const group = groups.get(bucket.key)
       if (group) {
         group.matches.push(match)
       } else {
-        groups.set(key, { rank, mr, matches: [match] })
+        groups.set(bucket.key, { bucket, matches: [match] })
       }
     }
-    const sorted = [...groups.entries()].sort(([keyA, groupA], [keyB, groupB]) => {
-      const order = rankSortOrder(groupA.rank, groupA.mr) - rankSortOrder(groupB.rank, groupB.mr)
-      return order !== 0 ? order : keyA.localeCompare(keyB)
+    const sorted = [...groups.values()].sort((a, b) => {
+      const order = a.bucket.order - b.bucket.order
+      return order !== 0 ? order : a.bucket.key.localeCompare(b.bucket.key)
     })
-    return sorted.map(([key, group]) =>
-      makeBucketStat(key, rankBucketLabel(group.rank, group.mr), group.matches)
+    return sorted.map((group) =>
+      makeBucketStat(group.bucket.key, group.bucket.label, group.matches)
     )
   }
 

@@ -681,10 +681,26 @@ const main = async (): Promise<void> => {
     )
     await window.click('.bucket-dimension-pills button:has-text("我方段位")')
     await window.waitForSelector(
-      '.bucket-stats[data-dimension="myRank"] .bucket-row[data-bucket="unknown"][data-matches="5"]',
+      '.bucket-stats[data-dimension="myRank"] .bucket-row[data-bucket="rank:36:ultimate-master"][data-matches="4"]',
       { timeout: 5_000 }
     )
-    assert.ok(((await window.textContent('.bucket-row[data-bucket="unknown"]')) ?? '').includes('未知段位'))
+    assert.equal(
+      await window
+        .locator('.bucket-row[data-bucket="rank:36:grand-master"]')
+        .getAttribute('data-matches'),
+      '1'
+    )
+    assert.ok(
+      ((await window.textContent('.bucket-row[data-bucket="rank:36:ultimate-master"]')) ?? '').includes(
+        'Ultimate Master'
+      )
+    )
+    assert.ok(
+      ((await window.textContent('.bucket-row[data-bucket="rank:36:grand-master"]')) ?? '').includes(
+        'Grand Master'
+      )
+    )
+    assert.equal(await window.locator('.bucket-row[data-bucket="unknown"]').count(), 0)
 
     await window.waitForSelector(
       '.report-matrix-table td[data-my-character="Ryu"][data-opp-character="Ken"][data-matches="1"]',
