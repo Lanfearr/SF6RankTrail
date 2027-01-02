@@ -1,7 +1,7 @@
 # SF6RankTrail 开发文档
 
 > 实时显示《街头霸王6》LP/MR 分数变化趋势的桌面应用
-> 版本：v1.9.5（技术栈已锁定）
+> 版本：v1.9.6（技术栈已锁定）
 > 状态：开发文档
 
 ---
@@ -12,8 +12,8 @@
 
 做一个 Windows 桌面应用，准实时追踪《街霸6》玩家（自己或任意 CFN ID）的排位分数变化，并提供：
 
-- 主窗口：概览、对战记录/详情、角色统计、赛季报告、导出/备份、同步诊断、设置
-- 图表弹窗：Mini 分数悬浮窗 / Pro 趋势图（最近 20 场），按需打开
+- 主窗口：概览、对战记录/详情、角色统计、对手分析、赛季报告、报告中心、Play Data、导出/备份、同步诊断、设置
+- 图表弹窗：Mini 分数悬浮窗 / Pro 趋势图（最近 20 场，分数趋势/胜率/连胜连败视图与配色预设），按需打开
 - OBS 直播叠加：透明置顶窗或浏览器源 overlay
 - 多账号追踪：自己 + 任意 CFN ID
 
@@ -331,6 +331,11 @@ CREATE TABLE IF NOT EXISTS settings (
 | `sessions:history`              | invoke | `shortId, limit?` → `SessionHistoryEntry[]` |
 | `stats:matchups`                | invoke | `shortId` → `MatchupStat[]`    |
 | `stats:rivals`                  | invoke | `shortId, limit?` → `RivalStat[]` |
+| `reports:winRate` / `reports:period` | invoke | `ReportFilter` → 报告 / 周期报告 |
+| `reports:buckets` / `reports:characterMatrix` | invoke | `ReportFilter`（+维度）→ 分差/段位分布、角色矩阵 |
+| `reports:kline`                 | invoke | `ReportFilter, kind, character, bucket` → `KlineSeries` |
+| `opponents:seasons` / `opponents:leagueInfo` | invoke | 对手赛季、段位（10 分钟缓存） |
+| `playdata:get`                  | invoke | `shortId, force?` → `PlayerPlayDataResult`（10 分钟缓存） |
 | `diagnostics:get`               | invoke | `shortId` → `Diagnostics`     |
 | `session:refresh`               | invoke | `shortId` → `SessionSummary`  |
 | `settings:get` / `settings:set` | invoke | `{ key, value }`              |
@@ -371,7 +376,7 @@ type ServerEvent =
 
 - 启动只打开主窗口（标准不透明窗口，约 1080×720），关闭主窗口退出应用
 - 顶栏：当前账号选择、同步状态、打开图表弹窗
-- 页面顺序：概览、会话历史、目标与趋势、对战记录、对战详情、角色统计、对手分析、赛季报告、数据导出/备份、数据同步、设置（最后一项）
+- 页面顺序：概览、会话历史、目标与趋势、对战记录、对战详情、角色统计、对手分析、赛季报告、报告、Play Data、数据导出/备份、数据同步、设置（最后一项）
 - 概览：当前 MR/LP、本会话净上分、胜率、同步状态、最近对局
 - 会话历史：按空闲时间与角色会话切分展示开始时间、角色（头像 + 名称 + 固定角色色）、时长、对局、胜负、MR/LP 净分和 MR/LP 范围
 - 目标与趋势：按账号保存目标 MR/LP、显示目标进度、近期场均、预计场次、连胜/连败和近 12 周热力图
@@ -380,6 +385,8 @@ type ServerEvent =
 - 角色统计：各角色对局数、胜负、胜率、当前 MR/LP、最后对局
 - 对手分析：按对手角色汇总 matchup，按对手名/opponent_id 追踪宿敌与最近结果，点击宿敌进入对手详情
 - 赛季报告：按 season 或月份汇总对局、胜率、MR/LP 范围
+- 报告：时间范围（7/30 天或自定义 ≤30 天）、模式、角色筛选；胜率报告（KPI、连胜连败、最新分数、文字总结）、周期环比与角色净分、分差/段位分布、角色对位矩阵、K 线图（MR/LP、按天/按周/按场次，全部角色时自动使用最近使用角色）
+- Play Data：手动按需查询当前账号的游玩时长、角色段位、玩法点数、角色胜率、角色对位胜率与格斗成就，结果缓存 10 分钟；支持等概率随机角色推荐；对手详情页嵌入对手 Play Data（仅数字玩家 ID 可查）
 - 数据导出/备份：CSV、完整 JSON、JSON 恢复导入、SQLite 数据库备份
 - 数据同步：登录状态、数据量、最近同步/对局、状态历史；当前账号手动重扫与浮动结果提示
 - 设置：账号增删、登录、同步间隔、自动备份、图表默认模式/置顶/透明度、OBS 地址
@@ -388,7 +395,8 @@ type ServerEvent =
 
 - 与主窗口独立，按需打开；关闭图表窗口仅隐藏，不影响主窗口
 - Mini：当前 LP/MR、本会话累计 ±、胜负、胜率；MR/LP 手动切换并记忆在 `settings.miniKind`；刷新按钮重置手动会话
-- Pro：顶部大字本次会话净上分，ECharts 折线仅展示**最近 20 场比赛**；支持 MR/LP 切换、角色过滤、缩放/拖拽
+- Pro：顶部大字本次会话净上分，ECharts 图表仅展示**最近 20 场比赛**；支持 MR/LP 切换、角色过滤、缩放/拖拽
+- Pro 视图模式：分数趋势（默认）/ 胜率 / 连胜连败，设置键 `proViewMode`；配色预设：琥珀（默认）/ 海洋 / 霓虹，设置键 `proTheme`
 - Pro 横轴为场次，日期标签只在每天首场显示一次；默认选中最近使用的角色；全部角色时每个角色一条折线
 - 图表图标位于对应赛后数据点（同角色下一场赛前分数或当前快照），图标显示对手角色与单场 ± 分；胜绿、负红、平黄
 - 同步/刷新导致数据更新时保留当前 dataZoom 缩放范围
@@ -447,6 +455,10 @@ type ServerEvent =
     "spike:m1test": "tsx spike/m1-selftest.ts",
     "spike:uitest": "tsx spike/ui-selftest.ts",
     "spike:discoverytest": "tsx spike/discovery-selftest.ts",
+    "spike:phase1test": "tsx spike/phase1-selftest.ts",
+    "spike:antitilt": "tsx spike/anti-tilt-selftest.ts",
+    "spike:reporttest": "tsx spike/report-selftest.ts",
+    "spike:playdatatest": "tsx spike/playdata-selftest.ts",
     "spike:netcheck": "electron spike/electron-fetch-check.cjs"
   }
 }
@@ -461,7 +473,9 @@ npm run spike:dbtest
 npm run spike:migtest
 npm run spike:m1test
 npm run spike:discoverytest   # 校验模式/回合结果与 Play Data 字段解析（使用脱敏样例）
-npm run spike:uitest   # 校验主窗口页面、图表弹窗、最近 20 场、账号联动与 overlay
+npm run spike:reporttest      # 校验报告统计纯函数（胜率、周期、分布、角色矩阵、K 线、文字总结）
+npm run spike:playdatatest   # 校验 Play Data TTL 缓存、时长/胜率格式化与随机角色抽取
+npm run spike:uitest   # 校验主窗口页面、报告/K 线/Play Data、Pro 视图与配色、最近 20 场、账号联动与 overlay
 
 # 2) 环境连通性自检（Electron 网络栈，无窗口）
 npm run spike:netcheck
@@ -566,6 +580,7 @@ npm run spike:m0 -- --short-id <Buckler_ID> --channel chrome --dump
 | 2027-01-02 | 阶段 2 S4 K 线图 | 版本升至 1.9.3；新增 `KLineChart`（ECharts 蜡烛图 + 成交量、双网格、缩放保持）与 `KLineSection`（角色必需、全部时自动取最近使用角色并提示，MR/LP 与按天/按周/按场次切换）；报告页 K 线标签接入并补充 UI 自测 |
 | 2027-01-02 | 阶段 2 S5 Pro 视图增强与配色 | 版本升至 1.9.4；Pro 窗口新增视图切换（分数趋势/胜率/连胜连败，默认分数趋势）与配色预设（琥珀/海洋/霓虹，默认琥珀），设置持久化 `proViewMode`/`proTheme`；趋势图支持主题配色，新增胜率折线与连胜连败视图；保持最近 20 场约束；补充 UI 自测 |
 | 2027-01-02 | 阶段 2 S6 Play Data 全链路 | 版本升至 1.9.5；新增 `electron/ttl-cache.ts`（10 分钟 TTL 缓存）与 `spike:playdatatest`；`ElectronBucklerSource.fetchPlayData` 抓取 `profile/{sid}/play` 并复用 `parsePlayData`；新增 `playdata:get(shortId, force?)` IPC 与 `PlayerPlayDataResult`；新增 `PlayDataContent`/`PlayDataPanel` 与 `PlayDataPage`（手动按需查询、刷新、缓存提示、随机角色推荐等概率）并在对手详情页嵌入；补充 UI 自测 |
+| 2027-01-02 | 阶段 2 S7 文档与全量验证 | 版本升至 1.9.6；README 与 DEVELOPMENT 更新报告中心、Pro 视图/配色、Play Data、IPC 与自测脚本说明；更新阶段 2 进度表；执行 typecheck、lint、全部本地 spike 自测、build 与 UI 自测通过 |
 
 ---
 
