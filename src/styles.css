@@ -2571,3 +2571,86 @@ button.chart-icon:focus-visible {
   font-size: 11px;
   margin-left: 6px;
 }
+
+.report-summary-list {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.bucket-stats .card-header {
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.bucket-table .stats-table-head,
+.bucket-table .stats-table-row {
+  grid-template-columns: 1.4fr 0.5fr 1fr 1.3fr;
+}
+
+.bucket-row strong {
+  font-variant-numeric: tabular-nums;
+}
+
+.report-table-wrap {
+  overflow-x: auto;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 12px;
+  background: #17171f;
+}
+
+.report-matrix-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.report-matrix-table th,
+.report-matrix-table td {
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  border-right: 1px solid rgba(255, 255, 255, 0.06);
+  padding: 8px 10px;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.report-matrix-table th:last-child,
+.report-matrix-table td:last-child {
+  border-right: 0;
+}
+
+.report-matrix-table tbody tr:last-child th,
+.report-matrix-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.report-matrix-table thead th,
+.report-matrix-table tbody th {
+  background: rgba(255, 255, 255, 0.03);
+  font-weight: 600;
+}
+
+.report-matrix-table tbody th {
+  text-align: left;
+}
+
+.report-matrix-table td {
+  display: table-cell;
+}
+
+.report-matrix-table td strong {
+  display: block;
+  font-size: 13px;
+}
+
+.report-matrix-table td .muted {
+  font-size: 11px;
+}
+
+.report-matrix-table td[data-matches='0'] {
+  opacity: 0.45;
+}

@@ -638,6 +638,69 @@ const main = async (): Promise<void> => {
     assert.ok(winRateText.includes('1,850'))
     assert.ok(winRateText.includes('12,175'))
 
+    await window.waitForSelector('.report-summary-card', { timeout: 5_000 })
+    assert.equal(
+      await window.locator('.report-summary-card').getAttribute('data-summary-lines'),
+      '4'
+    )
+    const summaryText = (await window.textContent('.report-summary-list')) ?? ''
+    assert.ok(summaryText.includes('共 5 场对局：3 胜 2 负，胜率 60%。'))
+    assert.ok(summaryText.includes('当前 1 连胜。'))
+    assert.ok(summaryText.includes('最长连胜 1 场，最长连败 1 场。'))
+    assert.ok(
+      summaryText.includes('最新分数：MR 1,850（Cammy） / LP 12,175（Cammy）。'),
+      summaryText
+    )
+
+    await window.waitForSelector(
+      '.bucket-stats[data-dimension="mrDiff"] .bucket-row[data-bucket="mr:0-50"]',
+      { timeout: 5_000 }
+    )
+    assert.equal(
+      await window
+        .locator('.bucket-row[data-bucket="mr:0-50"]')
+        .getAttribute('data-matches'),
+      '4'
+    )
+    assert.equal(await window.locator('.bucket-row[data-bucket="mr:0-50"]').getAttribute('data-wins'), '3')
+    const mrBucketText = (await window.textContent('.bucket-row[data-bucket="mr:0-50"]')) ?? ''
+    assert.ok(mrBucketText.includes('0 ~ 50'))
+    assert.ok(mrBucketText.includes('75%'))
+    assert.equal(await window.locator('.bucket-row').count(), 2)
+
+    await window.click('.bucket-dimension-pills button:has-text("LP 分差")')
+    await window.waitForSelector(
+      '.bucket-stats[data-dimension="lpDiff"] .bucket-row[data-bucket="lp:0-200"][data-matches="5"]',
+      { timeout: 5_000 }
+    )
+    await window.click('.bucket-dimension-pills button:has-text("我方段位")')
+    await window.waitForSelector(
+      '.bucket-stats[data-dimension="myRank"] .bucket-row[data-bucket="unknown"][data-matches="5"]',
+      { timeout: 5_000 }
+    )
+    assert.ok(((await window.textContent('.bucket-row[data-bucket="unknown"]')) ?? '').includes('未知段位'))
+
+    await window.waitForSelector(
+      '.report-matrix-table td[data-my-character="Ryu"][data-opp-character="Ken"][data-matches="1"]',
+      { timeout: 5_000 }
+    )
+    assert.equal(
+      await window
+        .locator('.report-matrix-table td[data-my-character="Ryu"][data-opp-character="Ken"]')
+        .getAttribute('data-win-rate'),
+      '1.0000'
+    )
+    assert.equal(
+      await window
+        .locator(
+          '.report-matrix-table td[data-my-character="Ken"][data-opp-character="Edmond Honda"]'
+        )
+        .getAttribute('data-win-rate'),
+      '0.0000'
+    )
+    assert.equal(await window.locator('.report-matrix-card').getAttribute('data-my-count'), '3')
+    assert.equal(await window.locator('.report-matrix-card').getAttribute('data-opp-count'), '5')
+
     await window.click('.report-preset-pills button:has-text("自定义")')
     await window.waitForSelector('input[aria-label="开始日期"]', { timeout: 5_000 })
     assert.ok(
@@ -667,6 +730,9 @@ const main = async (): Promise<void> => {
     )
     assert.equal(await window.locator('.winrate-report').getAttribute('data-wins'), '1')
     assert.equal(await window.locator('.winrate-report').getAttribute('data-losses'), '1')
+    const ryuSummaryText = (await window.textContent('.report-summary-list')) ?? ''
+    assert.ok(ryuSummaryText.includes('共 2 场对局：1 胜 1 负，胜率 50%。'))
+    assert.ok(ryuSummaryText.includes('最新分数：MR 1,785（Ryu） / LP 11,985（Ryu）。'))
 
     await window.click('.nav-item:has-text("数据导出 / 备份")')
     await window.waitForSelector('.export-card', { timeout: 5_000 })

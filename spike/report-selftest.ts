@@ -6,9 +6,11 @@ import {
   buildBucketStats,
   buildCharacterMatrix,
   buildKlinePoints,
+  buildWinRateReport,
   computeStreaks,
   validateReportFilter
 } from '../shared/report'
+import { buildReportSummary } from '../src/lib/report'
 import type { BattleMode, Match, RatingPoint, ReportFilter } from '../shared/types'
 
 const db = new DatabaseSync(':memory:')
@@ -233,6 +235,48 @@ assert.equal(withSnapshot.latestMr?.value, 1600)
 assert.equal(withSnapshot.latestLp, null)
 const ryuSnapshot = repo.getWinRateReport({ ...allFilter, character: 'Ryu' })
 assert.equal(ryuSnapshot.latestMr?.value, 2000)
+
+// ---------- report summary ----------
+assert.deepEqual(buildReportSummary(withSnapshot), [
+  '共 8 场对局：3 胜 4 负 1 平，胜率 38%。',
+  '当前 1 连胜。',
+  '最长连胜 2 场，最长连败 3 场。',
+  '最新分数：MR 1,600（Ken）。'
+])
+const ryuSummary = buildReportSummary(ryuSnapshot)
+assert.ok(ryuSummary[0]?.includes('4 场对局'))
+assert.equal(ryuSummary[1], '最近一场为平局，连胜 / 连败已中断。')
+assert.equal(ryuSummary[3], '最新分数：MR 2,000（Ryu）。')
+assert.deepEqual(
+  buildReportSummary(buildWinRateReport({ shortId: 'NONE', from: 0, to: 1 }, [], null, null)),
+  ['所选范围内没有符合条件的对局。']
+)
+assert.deepEqual(
+  buildReportSummary({
+    filter: { shortId: 'X', from: 0, to: 1 },
+    matches: 2,
+    wins: 0,
+    losses: 2,
+    draws: 0,
+    winRate: 0,
+    currentStreak: { kind: 'loss', length: 2 },
+    longestWinStreak: 0,
+    longestLossStreak: 2,
+    latestMr: null,
+    latestLp: {
+      kind: 'LP',
+      value: 12000,
+      character: null,
+      observedAt: 0
+    }
+  }),
+  [
+    '共 2 场对局：0 胜 2 负，胜率 0%。',
+    '当前 2 连败。',
+    '最长连胜 0 场，最长连败 2 场。',
+    '最新分数：LP 12,000。'
+  ]
+)
 
 // ---------- buckets ----------
 const mrBuckets = repo.getBucketStats(allFilter, 'mrDiff')

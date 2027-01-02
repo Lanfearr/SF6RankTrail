@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { BattleMode } from '@shared/types'
+import { BucketStatsSection } from '../components/BucketStatsSection'
+import { CharacterMatrixSection } from '../components/CharacterMatrixSection'
 import { EmptyState, LoadingBlock, PageHeader } from '../components/Page'
 import { PeriodReportSection } from '../components/PeriodReportSection'
 import { ReportFilterBar } from '../components/ReportFilterBar'
@@ -123,7 +125,13 @@ export function ReportPage({ shortId, lastEvent }: Props) {
               </div>
               <div className="report-tab-body" data-tab={tab}>
                 {tab === 'period' && filter && <PeriodReportSection filter={filter} />}
-                {tab === 'winrate' && filter && <WinRateReportSection filter={filter} />}
+                {tab === 'winrate' && filter && (
+                  <>
+                    <WinRateReportSection filter={filter} />
+                    <BucketStatsSection filter={filter} />
+                    <CharacterMatrixSection filter={filter} />
+                  </>
+                )}
                 {tab === 'kline' && (
                   <div className="card report-placeholder">
                     <LoadingBlock label="K 线图将在后续步骤接入" />

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { ReportFilter, WinRateReport } from '@shared/types'
+import { buildReportSummary } from '../lib/report'
 import { formatWinRate } from '../lib/reportFilter'
 import { LoadingBlock, StatCard } from './Page'
 
@@ -70,6 +71,7 @@ export function WinRateReportSection({ filter }: Props) {
         : 'muted'
   const mr = formatSnapshot(data.latestMr, 'MR')
   const lp = formatSnapshot(data.latestLp, 'LP')
+  const summary = buildReportSummary(data)
 
   return (
     <div
@@ -105,6 +107,21 @@ export function WinRateReportSection({ filter }: Props) {
           detail="最长连胜 / 最长连败"
         />
       </div>
+
+      <section
+        className="card report-summary-card"
+        data-summary-lines={summary.length}
+      >
+        <div className="card-header">
+          <h2>文字总结</h2>
+          <span className="badge">自动生成</span>
+        </div>
+        <ul className="report-summary-list">
+          {summary.map((line, index) => (
+            <li key={index}>{line}</li>
+          ))}
+        </ul>
+      </section>
 
       <section className="card report-latest-card">
         <div className="card-header">
